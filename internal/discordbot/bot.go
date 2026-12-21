@@ -16,7 +16,7 @@ import (
 
 	"foxy/internal/config"
 	"foxy/internal/discordbot/commands"
-	"foxy/internal/ollamaagent"
+	"foxy/internal/ollama/agent"
 )
 
 // Bot é o bot conectado ao Discord.
@@ -24,14 +24,14 @@ type Bot struct {
 	client   *dbot.Client
 	guildID  snowflake.ID // 0 = comandos globais
 	commands map[string]commands.Command
-	ai       *ollamaagent.Assistant
+	ai       *agent.Assistant
 	// historySize é quantas mensagens anteriores do canal vão como contexto.
 	historySize int
 	log         *slog.Logger
 }
 
 // New cria o bot, mas ainda não conecta.
-func New(cfg config.Config, cmds []commands.Command, ai *ollamaagent.Assistant, log *slog.Logger) (*Bot, error) {
+func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *slog.Logger) (*Bot, error) {
 	b := &Bot{
 		guildID:     cfg.GuildID,
 		commands:    make(map[string]commands.Command, len(cmds)),

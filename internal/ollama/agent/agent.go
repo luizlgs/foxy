@@ -1,6 +1,6 @@
-// Package ollamaagent monta as conversas enviadas ao modelo de IA e controla
+// Package agent monta as conversas enviadas ao modelo de IA e controla
 // quantas rodam ao mesmo tempo. Não depende do Discord.
-package ollamaagent
+package agent
 
 import (
 	"context"
@@ -8,15 +8,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"foxy/internal/ollamaclient"
+	"foxy/internal/ollama/client"
 )
 
 // MaxMessageLen é o limite de caracteres de uma mensagem do Discord.
 const MaxMessageLen = 2000
 
-// Chatter é o que o assistente precisa do modelo (implementado por *ollamaclient.Client).
+// Chatter é o que o assistente precisa do modelo (implementado por *client.Client).
 type Chatter interface {
-	Chat(ctx context.Context, msgs []ollamaclient.Message) (string, error)
+	Chat(ctx context.Context, msgs []client.Message) (string, error)
 }
 
 // Turn é uma mensagem da conversa no canal.
@@ -64,10 +64,10 @@ func (a *Assistant) Answer(ctx context.Context, history []Turn, question Turn) (
 	return Truncate(reply, MaxMessageLen), nil
 }
 
-func (a *Assistant) buildMessages(history []Turn, question Turn) []ollamaclient.Message {
-	msgs := make([]ollamaclient.Message, 0, len(history)+2)
+func (a *Assistant) buildMessages(history []Turn, question Turn) []client.Message {
+	msgs := make([]client.Message, 0, len(history)+2)
 	if a.skillsPrompt != "" {
-		msgs = append(msgs, ollamaclient.Message{Role: ollamaclient.RoleSystem, Content: a.skillsPrompt})
+		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: a.skillsPrompt})
 	}
 	for _, t := range history {
 		msgs = append(msgs, toMessage(t))
@@ -75,16 +75,16 @@ func (a *Assistant) buildMessages(history []Turn, question Turn) []ollamaclient.
 	return append(msgs, toMessage(question))
 }
 
-func toMessage(t Turn) ollamaclient.Message {
+func toMessage(t Turn) client.Message {
 	if t.FromBot {
-		return ollamaclient.Message{Role: ollamaclient.RoleAssistant, Content: t.Content}
+		return client.Message{Role: client.RoleAssistant, Content: t.Content}
 	}
 	// O nome vai no texto para o modelo saber quem disse o quê.
 	content := t.Content
 	if t.Author != "" {
 		content = t.Author + ": " + content
 	}
-	return ollamaclient.Message{Role: ollamaclient.RoleUser, Content: content}
+	return client.Message{Role: client.RoleUser, Content: content}
 }
 
 // Truncate corta s em no máximo n caracteres (runas), terminando com "…".

@@ -12,8 +12,8 @@ import (
 	"foxy/internal/config"
 	"foxy/internal/discordbot"
 	"foxy/internal/discordbot/commands"
-	"foxy/internal/ollamaagent"
-	"foxy/internal/ollamaclient"
+	"foxy/internal/ollama/agent"
+	"foxy/internal/ollama/client"
 )
 
 func main() {
@@ -35,8 +35,8 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	ai := ollamaagent.New(
-		ollamaclient.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
+	ai := agent.New(
+		client.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
 		cfg.Skills.Prompt,
 		1, // uma chamada ao modelo por vez: o Ollama local atende melhor assim
 	)

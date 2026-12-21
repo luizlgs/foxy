@@ -10,8 +10,8 @@ cmd/foxy/                      ponto de entrada (main)
 internal/config/               leitura de configuração (env / token.txt / skills)
 internal/discordbot/           conexão com o Discord, menções e registro de comandos
 internal/discordbot/commands/  um arquivo por slash command
-internal/ollamaclient/         cliente HTTP da API do Ollama
-internal/ollamaagent/          monta a conversa (skills + histórico) e limita concorrência
+internal/ollama/client/        cliente HTTP da API do Ollama
+internal/ollama/agent/         monta a conversa (skills + histórico) e limita concorrência
 skills/                        skills em .md: personalidade e instruções da IA
 ```
 
@@ -33,7 +33,7 @@ Se o Ollama estiver fora do ar, o bot responde uma mensagem padrão.
 Teste contra o Ollama real:
 
 ```bash
-OLLAMA_INTEGRATION=1 go test ./internal/ollamaagent -run Integration -v
+OLLAMA_INTEGRATION=1 go test ./internal/ollama/agent -run Integration -v
 ```
 
 ## Skills

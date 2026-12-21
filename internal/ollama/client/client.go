@@ -1,6 +1,6 @@
-// Package ollamaclient é um cliente mínimo para a API de chat do Ollama.
+// Package client é um cliente mínimo para a API de chat do Ollama.
 // Não sabe nada de Discord.
-package ollamaclient
+package client
 
 import (
 	"bytes"
