@@ -28,18 +28,19 @@ type Turn struct {
 
 // Assistant gera respostas usando o modelo.
 type Assistant struct {
-	llm     Chatter
-	persona string
-	slots   chan struct{}
+	llm          Chatter
+	systemPrompt string
+	slots        chan struct{}
 }
 
-// New cria o assistente. persona é o prompt de sistema (personalidade);
-// maxConcurrent limita quantas chamadas ao modelo rodam juntas.
-func New(c Chatter, persona string, maxConcurrent int) *Assistant {
+// New cria o assistente. systemPrompt são as instruções fixas do modelo
+// (as skills, incluindo a personalidade); maxConcurrent limita quantas
+// chamadas ao modelo rodam juntas.
+func New(c Chatter, systemPrompt string, maxConcurrent int) *Assistant {
 	if maxConcurrent < 1 {
 		maxConcurrent = 1
 	}
-	return &Assistant{llm: c, persona: persona, slots: make(chan struct{}, maxConcurrent)}
+	return &Assistant{llm: c, systemPrompt: systemPrompt, slots: make(chan struct{}, maxConcurrent)}
 }
 
 // Answer responde a question considerando o histórico (do mais antigo ao
@@ -65,8 +66,8 @@ func (a *Assistant) Answer(ctx context.Context, history []Turn, question Turn) (
 
 func (a *Assistant) buildMessages(history []Turn, question Turn) []llm.Message {
 	msgs := make([]llm.Message, 0, len(history)+2)
-	if a.persona != "" {
-		msgs = append(msgs, llm.Message{Role: llm.RoleSystem, Content: a.persona})
+	if a.systemPrompt != "" {
+		msgs = append(msgs, llm.Message{Role: llm.RoleSystem, Content: a.systemPrompt})
 	}
 	for _, t := range history {
 		msgs = append(msgs, toMessage(t))

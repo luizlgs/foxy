@@ -11,7 +11,8 @@ internal/config/     leitura de configuração (env / token.txt)
 internal/bot/        sessão do Discord, registro e despacho de comandos
 internal/commands/   um arquivo por slash command
 internal/llm/        cliente HTTP da API do Ollama
-internal/assistant/  monta a conversa (persona + histórico) e limita concorrência
+internal/assistant/  monta a conversa (skills + histórico) e limita concorrência
+skills/              skills em .md: personalidade e instruções da IA
 ```
 
 ## IA
@@ -26,7 +27,7 @@ ollama pull gemma4:12b
 ollama serve   # ou abra o app Ollama
 ```
 
-Configuração em `.env.example` (`OLLAMA_MODEL`, `BOT_PERSONA`, `BOT_HISTORY`...).
+Configuração em `.env.example` (`OLLAMA_MODEL`, `BOT_HISTORY`, `BOT_SKILLS_DIR`...).
 Se o Ollama estiver fora do ar, o bot responde uma mensagem padrão.
 
 Teste contra o Ollama real:
@@ -34,6 +35,18 @@ Teste contra o Ollama real:
 ```bash
 OLLAMA_INTEGRATION=1 go test ./internal/assistant -run Integration -v
 ```
+
+## Skills
+
+O comportamento da IA é definido por arquivos `.md` na pasta `skills/`.
+A personalidade fica em `skills/personalidade.md`.
+
+Ao iniciar, o bot lê todos os `skills/*.md` (ordem alfabética, sem subpastas)
+e junta o conteúdo no prompt de sistema do modelo. Para criar uma skill, crie
+um `.md` novo com instruções diretas ("quando X, faça Y"; "nunca faça Z") e
+reinicie o bot. O log de inicialização mostra quais skills foram carregadas.
+
+Todas as skills vão em todas as conversas: mantenha-as curtas.
 
 ## Rodando
 

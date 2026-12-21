@@ -36,10 +36,11 @@ func run(log *slog.Logger) error {
 
 	ai := assistant.New(
 		llm.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
-		cfg.Persona,
+		cfg.Skills.Prompt,
 		1, // uma chamada ao modelo por vez: o Ollama local atende melhor assim
 	)
-	log.Info("IA configurada", "url", cfg.OllamaURL, "modelo", cfg.OllamaModel, "think", cfg.OllamaThink)
+	log.Info("IA configurada", "url", cfg.OllamaURL, "modelo", cfg.OllamaModel, "think", cfg.OllamaThink,
+		"skills", cfg.Skills.Names)
 
 	b, err := bot.New(cfg, commands.All(), ai, log)
 	if err != nil {

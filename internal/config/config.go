@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-// DefaultPersona é o prompt de sistema usado quando BOT_PERSONA está vazio.
-const DefaultPersona = `Você é o Foxy, um bot de um servidor de Discord brasileiro.
-Fale português do Brasil, de forma descontraída e amigável.
-Responda de forma curta e direta (no máximo alguns parágrafos curtos).
-As mensagens dos usuários chegam no formato "nome: texto".
-Não comece suas respostas com o seu nome.`
-
 // Config reúne tudo que o bot precisa para iniciar.
 type Config struct {
 	// Token do bot (sem o prefixo "Bot ").
@@ -28,10 +21,13 @@ type Config struct {
 	OllamaURL   string // OLLAMA_URL, padrão http://localhost:11434
 	OllamaModel string // OLLAMA_MODEL, padrão gemma4:12b
 	OllamaThink bool   // OLLAMA_THINK: liga o modo de raciocínio (mais lento)
-	Persona     string // BOT_PERSONA: prompt de sistema
 	// HistorySize é quantas mensagens anteriores do canal vão como contexto
 	// (BOT_HISTORY, padrão 10; 0 desliga).
 	HistorySize int
+
+	// Skills são os .md da pasta BOT_SKILLS_DIR (padrão "skills"), incluindo
+	// a personalidade. Juntas viram o prompt de sistema do modelo.
+	Skills Skills
 }
 
 // Load lê a configuração do ambiente.
@@ -69,14 +65,19 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("BOT_HISTORY deve estar entre 0 e 100, veio %d", history)
 	}
 
+	skills, err := LoadSkills(envOr("BOT_SKILLS_DIR", "skills"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		Token:       token,
 		GuildID:     strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
 		OllamaURL:   envOr("OLLAMA_URL", "http://localhost:11434"),
 		OllamaModel: envOr("OLLAMA_MODEL", "gemma4:12b"),
 		OllamaThink: think,
-		Persona:     envOr("BOT_PERSONA", DefaultPersona),
 		HistorySize: history,
+		Skills:      skills,
 	}, nil
 }
 

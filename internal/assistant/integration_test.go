@@ -23,7 +23,11 @@ func integrationAssistant(t *testing.T) *Assistant {
 	if model == "" {
 		model = "gemma4:12b"
 	}
-	return New(llm.New("http://localhost:11434", model, false), config.DefaultPersona, 1)
+	skills, err := config.LoadSkills("../../skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(llm.New("http://localhost:11434", model, false), skills.Prompt, 1)
 }
 
 func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {
