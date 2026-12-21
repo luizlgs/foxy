@@ -1,4 +1,4 @@
-# foxy
+# Foxy
 
 Bot do Discord em Go usando [discordgo](https://github.com/bwmarrin/discordgo),
 com respostas geradas por IA local via [Ollama](https://ollama.com).
