@@ -1,4 +1,4 @@
-.PHONY: run build vet tidy
+.PHONY: run build vet tidy test
 
 run:
 	go run ./cmd/foxy
@@ -11,3 +11,6 @@ vet:
 
 tidy:
 	go mod tidy
+
+test:
+	go test ./...   

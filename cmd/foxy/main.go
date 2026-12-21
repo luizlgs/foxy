@@ -8,9 +8,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"foxy/internal/assistant"
 	"foxy/internal/bot"
 	"foxy/internal/commands"
 	"foxy/internal/config"
+	"foxy/internal/llm"
 )
 
 func main() {
@@ -32,7 +34,14 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	b, err := bot.New(cfg, commands.All(), log)
+	ai := assistant.New(
+		llm.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
+		cfg.Persona,
+		1, // uma chamada ao modelo por vez: o Ollama local atende melhor assim
+	)
+	log.Info("IA configurada", "url", cfg.OllamaURL, "modelo", cfg.OllamaModel, "think", cfg.OllamaThink)
+
+	b, err := bot.New(cfg, commands.All(), ai, log)
 	if err != nil {
 		return err
 	}

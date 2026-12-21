@@ -8,6 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"foxy/internal/assistant"
 	"foxy/internal/commands"
 	"foxy/internal/config"
 )
@@ -17,23 +18,29 @@ type Bot struct {
 	session  *discordgo.Session
 	guildID  string
 	commands map[string]commands.Command
-	log      *slog.Logger
+	ai       *assistant.Assistant
+	// historySize é quantas mensagens anteriores do canal vão como contexto.
+	historySize int
+	log         *slog.Logger
 }
 
 // New cria o bot, mas ainda não conecta.
-func New(cfg config.Config, cmds []commands.Command, log *slog.Logger) (*Bot, error) {
+func New(cfg config.Config, cmds []commands.Command, ai *assistant.Assistant, log *slog.Logger) (*Bot, error) {
 	s, err := discordgo.New("Bot " + cfg.Token)
 	if err != nil {
 		return nil, fmt.Errorf("criando sessão: %w", err)
 	}
-	// Slash commands não precisam de intents privilegiadas.
-	s.Identify.Intents = discordgo.IntentsGuilds
+	// Nenhuma intent privilegiada: mensagens que marcam o bot chegam com o
+	// texto mesmo sem a intent Message Content.
+	s.Identify.Intents = discordgo.IntentsGuilds | discordgo.IntentsGuildMessages
 
 	b := &Bot{
-		session:  s,
-		guildID:  cfg.GuildID,
-		commands: make(map[string]commands.Command, len(cmds)),
-		log:      log,
+		session:     s,
+		guildID:     cfg.GuildID,
+		commands:    make(map[string]commands.Command, len(cmds)),
+		ai:          ai,
+		historySize: cfg.HistorySize,
+		log:         log,
 	}
 	for _, c := range cmds {
 		b.commands[c.Definition.Name] = c
@@ -41,6 +48,7 @@ func New(cfg config.Config, cmds []commands.Command, log *slog.Logger) (*Bot, er
 
 	s.AddHandler(b.onReady)
 	s.AddHandler(b.onInteraction)
+	s.AddHandler(b.onMessageCreate)
 	return b, nil
 }
 
@@ -117,16 +125,16 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 }
 
 // replyError avisa o usuário que algo deu errado. Tenta responder; se a
-// interação já tiver sido respondida (ex.: após Defer), envia um follow-up.
+// interação já tiver sido confirmada (ex.: após Defer), substitui o
+// "pensando..." pela mensagem de erro.
 func (b *Bot) replyError(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	const msg = "❌ Algo deu errado ao executar esse comando."
+	const msg = "❌ Algo deu errado ao executar esse comando. Tenta de novo daqui a pouco."
 	if err := commands.ReplyEphemeral(s, i, msg); err == nil {
 		return
 	}
-	_, _ = s.FollowupMessageCreate(i.Interaction, false, &discordgo.WebhookParams{
-		Content: msg,
-		Flags:   discordgo.MessageFlagsEphemeral,
-	})
+	if err := commands.FollowUp(s, i, msg); err != nil {
+		b.log.Error("não consegui avisar o usuário do erro", "erro", err)
+	}
 }
 
 func interactionUser(i *discordgo.InteractionCreate) string {

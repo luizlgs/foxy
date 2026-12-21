@@ -4,7 +4,9 @@
 // que retorna um Command e adicione-a em All().
 package commands
 
-import "github.com/bwmarrin/discordgo"
+import (
+	"github.com/bwmarrin/discordgo"
+)
 
 // Handler trata uma interação de comando. Um erro retornado é logado
 // e o usuário recebe uma mensagem genérica de falha.
@@ -17,9 +19,10 @@ type Command struct {
 }
 
 // All retorna todos os comandos do bot.
+//
+// Hoje o bot só responde quando é marcado (@Foxy), então a lista está
+// vazia. Ela continua sendo registrada ao iniciar para apagar do Discord
+// comandos antigos que não existem mais no código.
 func All() []Command {
-	return []Command{
-		Ping(),
-		Ola(),
-	}
+	return []Command{}
 }

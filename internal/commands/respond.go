@@ -24,6 +24,8 @@ func Defer(s *discordgo.Session, i *discordgo.InteractionCreate) error {
 func FollowUp(s *discordgo.Session, i *discordgo.InteractionCreate, content string) error {
 	_, err := s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
 		Content: &content,
+		// Texto gerado por IA: não deixa notificar ninguém (@everyone, cargos...).
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
 	})
 	return err
 }
