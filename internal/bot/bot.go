@@ -1,12 +1,18 @@
-// Package bot gerencia a conexão com o Discord e despacha as interações
-// para os comandos.
+// Package bot gerencia a conexão com o Discord e despacha os eventos
+// (menções e slash commands).
 package bot
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo"
+	dbot "github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/gateway"
+	"github.com/disgoorg/snowflake/v2"
 
 	"foxy/internal/assistant"
 	"foxy/internal/commands"
@@ -15,8 +21,8 @@ import (
 
 // Bot é o bot conectado ao Discord.
 type Bot struct {
-	session  *discordgo.Session
-	guildID  string
+	client   *dbot.Client
+	guildID  snowflake.ID // 0 = comandos globais
 	commands map[string]commands.Command
 	ai       *assistant.Assistant
 	// historySize é quantas mensagens anteriores do canal vão como contexto.
@@ -26,16 +32,7 @@ type Bot struct {
 
 // New cria o bot, mas ainda não conecta.
 func New(cfg config.Config, cmds []commands.Command, ai *assistant.Assistant, log *slog.Logger) (*Bot, error) {
-	s, err := discordgo.New("Bot " + cfg.Token)
-	if err != nil {
-		return nil, fmt.Errorf("criando sessão: %w", err)
-	}
-	// Nenhuma intent privilegiada: mensagens que marcam o bot chegam com o
-	// texto mesmo sem a intent Message Content.
-	s.Identify.Intents = discordgo.IntentsGuilds | discordgo.IntentsGuildMessages
-
 	b := &Bot{
-		session:     s,
 		guildID:     cfg.GuildID,
 		commands:    make(map[string]commands.Command, len(cmds)),
 		ai:          ai,
@@ -43,82 +40,97 @@ func New(cfg config.Config, cmds []commands.Command, ai *assistant.Assistant, lo
 		log:         log,
 	}
 	for _, c := range cmds {
-		b.commands[c.Definition.Name] = c
+		b.commands[c.Create.CommandName()] = c
 	}
 
-	s.AddHandler(b.onReady)
-	s.AddHandler(b.onInteraction)
-	s.AddHandler(b.onMessageCreate)
+	client, err := disgo.New(cfg.Token,
+		dbot.WithLogger(log),
+		// Nenhuma intent privilegiada: mensagens que marcam o bot chegam com o
+		// texto mesmo sem a intent Message Content.
+		dbot.WithGatewayConfigOpts(gateway.WithIntents(
+			gateway.IntentGuilds,
+			gateway.IntentGuildMessages,
+		)),
+		// Cada evento roda na sua própria goroutine: uma menção esperando a IA
+		// não trava as outras.
+		dbot.WithEventManagerConfigOpts(dbot.WithAsyncEventsEnabled()),
+		dbot.WithEventListenerFunc(b.onReady),
+		dbot.WithEventListenerFunc(b.onGuildMessageCreate),
+		dbot.WithEventListenerFunc(b.onCommand),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("criando cliente do Discord: %w", err)
+	}
+	b.client = client
 	return b, nil
 }
 
-// Start conecta ao gateway e registra os comandos.
-func (b *Bot) Start() error {
-	if err := b.session.Open(); err != nil {
-		return fmt.Errorf("conectando ao gateway: %w", err)
-	}
+// Start registra os comandos e conecta ao gateway.
+func (b *Bot) Start(ctx context.Context) error {
 	if err := b.registerCommands(); err != nil {
-		b.session.Close()
 		return err
+	}
+	if err := b.client.OpenGateway(ctx); err != nil {
+		return fmt.Errorf("conectando ao gateway: %w", err)
 	}
 	return nil
 }
 
 // Close desconecta do Discord.
-func (b *Bot) Close() error {
-	return b.session.Close()
+func (b *Bot) Close(ctx context.Context) {
+	b.client.Close(ctx)
 }
 
 // registerCommands sobrescreve os comandos registrados no Discord com os
 // definidos no código: cria os novos, atualiza os alterados e remove os
 // que não existem mais.
 func (b *Bot) registerCommands() error {
-	defs := make([]*discordgo.ApplicationCommand, 0, len(b.commands))
+	// Slice vazio (e não nil) para enviar [] e apagar comandos antigos.
+	defs := make([]discord.ApplicationCommandCreate, 0, len(b.commands))
 	for _, c := range b.commands {
-		defs = append(defs, c.Definition)
+		defs = append(defs, c.Create)
 	}
 
-	appID := b.session.State.User.ID
-	if _, err := b.session.ApplicationCommandBulkOverwrite(appID, b.guildID, defs); err != nil {
-		return fmt.Errorf("registrando comandos: %w", err)
-	}
-
+	appID := b.client.ApplicationID
+	var err error
 	scope := "globais"
-	if b.guildID != "" {
-		scope = "no servidor " + b.guildID
+	if b.guildID != 0 {
+		scope = "no servidor " + b.guildID.String()
+		_, err = b.client.Rest.SetGuildCommands(appID, b.guildID, defs)
+	} else {
+		_, err = b.client.Rest.SetGlobalCommands(appID, defs)
+	}
+	if err != nil {
+		return fmt.Errorf("registrando comandos: %w", err)
 	}
 	b.log.Info("comandos registrados", "quantidade", len(defs), "escopo", scope)
 	return nil
 }
 
-func (b *Bot) onReady(_ *discordgo.Session, r *discordgo.Ready) {
-	b.log.Info("conectado", "usuario", r.User.String(), "servidores", len(r.Guilds))
+func (b *Bot) onReady(e *events.Ready) {
+	b.log.Info("conectado", "usuario", e.User.Username, "servidores", len(e.Guilds))
 }
 
-func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	if i.Type != discordgo.InteractionApplicationCommand {
-		return
-	}
-
-	name := i.ApplicationCommandData().Name
+func (b *Bot) onCommand(e *events.ApplicationCommandInteractionCreate) {
+	name := e.Data.CommandName()
 	cmd, ok := b.commands[name]
 	if !ok {
 		b.log.Warn("comando desconhecido", "comando", name)
 		return
 	}
 
-	log := b.log.With("comando", name, "usuario", interactionUser(i))
+	log := b.log.With("comando", name, "usuario", e.User().Username)
 
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("panic no comando", "panic", r)
-			b.replyError(s, i)
+			b.replyError(e)
 		}
 	}()
 
-	if err := cmd.Handler(s, i); err != nil {
+	if err := cmd.Handler(e); err != nil {
 		log.Error("erro no comando", "erro", err)
-		b.replyError(s, i)
+		b.replyError(e)
 		return
 	}
 	log.Debug("comando executado")
@@ -127,22 +139,21 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 // replyError avisa o usuário que algo deu errado. Tenta responder; se a
 // interação já tiver sido confirmada (ex.: após Defer), substitui o
 // "pensando..." pela mensagem de erro.
-func (b *Bot) replyError(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) replyError(e *events.ApplicationCommandInteractionCreate) {
 	const msg = "❌ Algo deu errado ao executar esse comando. Tenta de novo daqui a pouco."
-	if err := commands.ReplyEphemeral(s, i, msg); err == nil {
+	if err := commands.ReplyEphemeral(e, msg); err == nil {
 		return
 	}
-	if err := commands.FollowUp(s, i, msg); err != nil {
+	if err := commands.FollowUp(e, msg); err != nil {
 		b.log.Error("não consegui avisar o usuário do erro", "erro", err)
 	}
 }
 
-func interactionUser(i *discordgo.InteractionCreate) string {
-	if i.Member != nil && i.Member.User != nil {
-		return i.Member.User.String()
+// selfID devolve o ID do usuário do bot. Vem do cache (preenchido no Ready);
+// antes disso, usa o ID tirado do token, que para bots é o mesmo.
+func selfID(c *dbot.Client) snowflake.ID {
+	if id := c.ID(); id != 0 {
+		return id
 	}
-	if i.User != nil {
-		return i.User.String()
-	}
-	return ""
+	return c.ApplicationID
 }

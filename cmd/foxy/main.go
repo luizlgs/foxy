@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"foxy/internal/assistant"
 	"foxy/internal/bot"
@@ -46,13 +47,17 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := b.Start(); err != nil {
-		return err
-	}
-	defer b.Close()
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if err := b.Start(ctx); err != nil {
+		return err
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		b.Close(closeCtx)
+	}()
 
 	log.Info("bot rodando, Ctrl+C para sair")
 	<-ctx.Done()

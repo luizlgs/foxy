@@ -1,6 +1,6 @@
 # Foxy
 
-Bot do Discord em Go usando [discordgo](https://github.com/bwmarrin/discordgo),
+Bot do Discord em Go usando [disgo](https://github.com/disgoorg/disgo),
 com respostas geradas por IA local via [Ollama](https://ollama.com).
 
 ## Estrutura
@@ -63,7 +63,7 @@ e nos canais precisa de **View Channel**, **Send Messages** e **Read Message His
 ## Novo comando
 
 1. Crie `internal/commands/meucomando.go` com uma função `MeuComando() Command`
-   que preencha `Definition` (nome, descrição, opções) e `Handler`
+   que preencha `Create` (ex.: `discord.SlashCommandCreate{...}`) e `Handler`
    (responda com as funções de `respond.go`).
 2. Adicione `MeuComando()` em `All()` em `internal/commands/commands.go`.
 3. Reinicie o bot: os comandos são sincronizados com o Discord ao iniciar

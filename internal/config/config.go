@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/disgoorg/snowflake/v2"
 )
 
 // Config reúne tudo que o bot precisa para iniciar.
@@ -14,8 +16,8 @@ type Config struct {
 	// Token do bot (sem o prefixo "Bot ").
 	Token string
 	// GuildID, se preenchido, registra os comandos só nesse servidor
-	// (aparecem na hora). Vazio = comandos globais.
-	GuildID string
+	// (aparecem na hora). 0 (DISCORD_GUILD_ID vazio) = comandos globais.
+	GuildID snowflake.ID
 
 	// Configuração da IA (Ollama).
 	OllamaURL   string // OLLAMA_URL, padrão http://localhost:11434
@@ -65,6 +67,13 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("BOT_HISTORY deve estar entre 0 e 100, veio %d", history)
 	}
 
+	var guildID snowflake.ID
+	if v := strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")); v != "" {
+		if guildID, err = snowflake.Parse(v); err != nil {
+			return Config{}, fmt.Errorf("DISCORD_GUILD_ID inválido (%q): use o ID numérico do servidor", v)
+		}
+	}
+
 	skills, err := LoadSkills(envOr("BOT_SKILLS_DIR", "skills"))
 	if err != nil {
 		return Config{}, err
@@ -72,9 +81,9 @@ func Load() (Config, error) {
 
 	return Config{
 		Token:       token,
-		GuildID:     strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
+		GuildID:     guildID,
 		OllamaURL:   envOr("OLLAMA_URL", "http://localhost:11434"),
-		OllamaModel: envOr("OLLAMA_MODEL", "gemma4:12b"),
+		OllamaModel: envOr("OLLAMA_MODEL", "gemma4:26b"),
 		OllamaThink: think,
 		HistorySize: history,
 		Skills:      skills,
