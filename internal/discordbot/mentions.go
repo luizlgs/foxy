@@ -1,4 +1,4 @@
-package bot
+package discordbot
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
-	"foxy/internal/assistant"
+	"foxy/internal/ollamaagent"
 )
 
 const (
@@ -93,7 +93,7 @@ func sendReply(client rest.Rest, m discord.Message, content string, log *slog.Lo
 // mais recente. Sem a intent Message Content o Discord devolve texto vazio
 // nas mensagens que não envolvem o bot; essas são ignoradas, então o
 // contexto fica sendo só a conversa com o bot.
-func (b *Bot) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []assistant.Turn {
+func (b *Bot) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []ollamaagent.Turn {
 	if b.historySize == 0 {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (b *Bot) channelHistory(client rest.Rest, m discord.Message, botID snowflak
 		return nil
 	}
 
-	turns := make([]assistant.Turn, 0, len(msgs))
+	turns := make([]ollamaagent.Turn, 0, len(msgs))
 	for i := len(msgs) - 1; i >= 0; i-- { // a API devolve do mais novo ao mais antigo
 		if msgs[i].Content == "" {
 			continue
@@ -115,8 +115,8 @@ func (b *Bot) channelHistory(client rest.Rest, m discord.Message, botID snowflak
 }
 
 // toTurn converte uma mensagem do Discord em um turno da conversa.
-func toTurn(m discord.Message, botID snowflake.ID) assistant.Turn {
-	return assistant.Turn{
+func toTurn(m discord.Message, botID snowflake.ID) ollamaagent.Turn {
+	return ollamaagent.Turn{
 		Author:  authorName(m),
 		FromBot: m.Author.ID == botID,
 		Content: replaceMentions(m.Content, m.Mentions),

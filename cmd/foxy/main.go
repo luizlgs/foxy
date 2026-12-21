@@ -9,11 +9,11 @@ import (
 	"syscall"
 	"time"
 
-	"foxy/internal/assistant"
-	"foxy/internal/bot"
-	"foxy/internal/commands"
 	"foxy/internal/config"
-	"foxy/internal/llm"
+	"foxy/internal/discordbot"
+	"foxy/internal/discordbot/commands"
+	"foxy/internal/ollamaagent"
+	"foxy/internal/ollamaclient"
 )
 
 func main() {
@@ -35,15 +35,15 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	ai := assistant.New(
-		llm.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
+	ai := ollamaagent.New(
+		ollamaclient.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
 		cfg.Skills.Prompt,
 		1, // uma chamada ao modelo por vez: o Ollama local atende melhor assim
 	)
 	log.Info("IA configurada", "url", cfg.OllamaURL, "modelo", cfg.OllamaModel, "think", cfg.OllamaThink,
 		"skills", cfg.Skills.Names)
 
-	b, err := bot.New(cfg, commands.All(), ai, log)
+	b, err := discordbot.New(cfg, commands.All(), ai, log)
 	if err != nil {
 		return err
 	}

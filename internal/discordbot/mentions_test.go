@@ -1,4 +1,4 @@
-package bot
+package discordbot
 
 import (
 	"testing"

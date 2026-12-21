@@ -1,6 +1,6 @@
-// Package bot gerencia a conexão com o Discord e despacha os eventos
+// Package discordbot gerencia a conexão com o Discord e despacha os eventos
 // (menções e slash commands).
-package bot
+package discordbot
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/snowflake/v2"
 
-	"foxy/internal/assistant"
-	"foxy/internal/commands"
 	"foxy/internal/config"
+	"foxy/internal/discordbot/commands"
+	"foxy/internal/ollamaagent"
 )
 
 // Bot é o bot conectado ao Discord.
@@ -24,14 +24,14 @@ type Bot struct {
 	client   *dbot.Client
 	guildID  snowflake.ID // 0 = comandos globais
 	commands map[string]commands.Command
-	ai       *assistant.Assistant
+	ai       *ollamaagent.Assistant
 	// historySize é quantas mensagens anteriores do canal vão como contexto.
 	historySize int
 	log         *slog.Logger
 }
 
 // New cria o bot, mas ainda não conecta.
-func New(cfg config.Config, cmds []commands.Command, ai *assistant.Assistant, log *slog.Logger) (*Bot, error) {
+func New(cfg config.Config, cmds []commands.Command, ai *ollamaagent.Assistant, log *slog.Logger) (*Bot, error) {
 	b := &Bot{
 		guildID:     cfg.GuildID,
 		commands:    make(map[string]commands.Command, len(cmds)),

@@ -1,4 +1,4 @@
-package assistant
+package ollamaagent
 
 import (
 	"context"
@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"foxy/internal/config"
-	"foxy/internal/llm"
+	"foxy/internal/ollamaclient"
 )
 
 // Testes contra um Ollama de verdade. Rode com:
 //
-//	OLLAMA_INTEGRATION=1 go test ./internal/assistant -run Integration -v
+//	OLLAMA_INTEGRATION=1 go test ./internal/ollamaagent -run Integration -v
 
 func integrationAssistant(t *testing.T) *Assistant {
 	t.Helper()
@@ -27,7 +27,7 @@ func integrationAssistant(t *testing.T) *Assistant {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(llm.New("http://localhost:11434", model, false), skills.Prompt, 1)
+	return New(ollamaclient.New("http://localhost:11434", model, false), skills.Prompt, 1)
 }
 
 func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {

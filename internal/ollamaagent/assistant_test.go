@@ -1,4 +1,4 @@
-package assistant
+package ollamaagent
 
 import (
 	"context"
@@ -6,15 +6,15 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"foxy/internal/llm"
+	"foxy/internal/ollamaclient"
 )
 
 type fakeLLM struct {
-	got   []llm.Message
+	got   []ollamaclient.Message
 	reply string
 }
 
-func (f *fakeLLM) Chat(_ context.Context, msgs []llm.Message) (string, error) {
+func (f *fakeLLM) Chat(_ context.Context, msgs []ollamaclient.Message) (string, error) {
 	f.got = msgs
 	return f.reply, nil
 }
@@ -34,11 +34,11 @@ func TestAnswerBuildsConversation(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 
-	want := []llm.Message{
-		{Role: llm.RoleSystem, Content: "persona"},
-		{Role: llm.RoleUser, Content: "joao: que horas é o jogo?"},
-		{Role: llm.RoleAssistant, Content: "21h"},
-		{Role: llm.RoleUser, Content: "maria: valeu"},
+	want := []ollamaclient.Message{
+		{Role: ollamaclient.RoleSystem, Content: "persona"},
+		{Role: ollamaclient.RoleUser, Content: "joao: que horas é o jogo?"},
+		{Role: ollamaclient.RoleAssistant, Content: "21h"},
+		{Role: ollamaclient.RoleUser, Content: "maria: valeu"},
 	}
 	if len(f.got) != len(want) {
 		t.Fatalf("mensagens = %+v", f.got)

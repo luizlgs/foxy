@@ -1,6 +1,6 @@
-// Package llm é um cliente mínimo para a API de chat do Ollama.
+// Package ollamaclient é um cliente mínimo para a API de chat do Ollama.
 // Não sabe nada de Discord.
-package llm
+package ollamaclient
 
 import (
 	"bytes"

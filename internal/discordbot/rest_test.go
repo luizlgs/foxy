@@ -1,4 +1,4 @@
-package bot
+package discordbot
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
-	"foxy/internal/commands"
+	"foxy/internal/discordbot/commands"
 )
 
 // fakeDiscord simula a API REST do Discord e guarda os corpos dos POSTs.

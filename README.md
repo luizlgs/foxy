@@ -6,13 +6,13 @@ com respostas geradas por IA local via [Ollama](https://ollama.com).
 ## Estrutura
 
 ```
-cmd/foxy/            ponto de entrada (main)
-internal/config/     leitura de configuração (env / token.txt)
-internal/bot/        sessão do Discord, registro e despacho de comandos
-internal/commands/   um arquivo por slash command
-internal/llm/        cliente HTTP da API do Ollama
-internal/assistant/  monta a conversa (skills + histórico) e limita concorrência
-skills/              skills em .md: personalidade e instruções da IA
+cmd/foxy/                      ponto de entrada (main)
+internal/config/               leitura de configuração (env / token.txt / skills)
+internal/discordbot/           conexão com o Discord, menções e registro de comandos
+internal/discordbot/commands/  um arquivo por slash command
+internal/ollamaclient/         cliente HTTP da API do Ollama
+internal/ollamaagent/          monta a conversa (skills + histórico) e limita concorrência
+skills/                        skills em .md: personalidade e instruções da IA
 ```
 
 ## IA
@@ -33,7 +33,7 @@ Se o Ollama estiver fora do ar, o bot responde uma mensagem padrão.
 Teste contra o Ollama real:
 
 ```bash
-OLLAMA_INTEGRATION=1 go test ./internal/assistant -run Integration -v
+OLLAMA_INTEGRATION=1 go test ./internal/ollamaagent -run Integration -v
 ```
 
 ## Skills
@@ -62,9 +62,9 @@ e nos canais precisa de **View Channel**, **Send Messages** e **Read Message His
 
 ## Novo comando
 
-1. Crie `internal/commands/meucomando.go` com uma função `MeuComando() Command`
+1. Crie `internal/discordbot/commands/meucomando.go` com uma função `MeuComando() Command`
    que preencha `Create` (ex.: `discord.SlashCommandCreate{...}`) e `Handler`
    (responda com as funções de `respond.go`).
-2. Adicione `MeuComando()` em `All()` em `internal/commands/commands.go`.
+2. Adicione `MeuComando()` em `All()` em `internal/discordbot/commands/commands.go`.
 3. Reinicie o bot: os comandos são sincronizados com o Discord ao iniciar
    (novos são criados, alterados atualizados e removidos apagados).
