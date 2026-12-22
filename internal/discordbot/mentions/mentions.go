@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	dbot "github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
@@ -166,8 +168,9 @@ func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content st
 
 // handleFollowUp trata uma mensagem sem menção dentro da janela aberta por
 // uma menção. A IA decide se ela é para o bot (worthResponse); se for, ele
-// responde só com texto (nada de ações, como tocar música). Sem "digitando…"
-// e sem mensagem de erro: na dúvida, o bot fica quieto.
+// responde só com texto (nada de ações, como tocar música). Sem mensagem de
+// erro: na dúvida, o bot fica quieto. "Digitando…" só aparece se o nome do
+// bot estiver no texto, porque aí é provável que a mensagem seja para ele.
 func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID) {
 	m := e.Message
 	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.left(m.ChannelID))
@@ -185,12 +188,19 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 
 	start := time.Now()
 	client := e.Client().Rest
+	stopTyping := func() {}
+	if containsName(m.Content, botNames(e.Client())...) {
+		stopTyping = keepTyping(client, m.ChannelID)
+	}
+	defer stopTyping()
+
 	history := b.channelHistory(client, m, botID, log)
 	res, err := b.ai.Answer(ctx, agent.Request{
 		History:   history,
 		Question:  toTurn(m, botID),
 		Mentioned: false, // sem catálogo: aqui o bot só responde com texto
 	})
+	stopTyping()
 	if err != nil {
 		log.Warn("erro ao avaliar mensagem seguinte", "erro", err)
 		return
@@ -205,6 +215,51 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		return
 	}
 	log.Info("respondeu mensagem seguinte (sem menção)", "duracao", time.Since(start).Round(time.Millisecond))
+}
+
+// botNames devolve os nomes do bot (usuário e nome de exibição), tirados do
+// próprio usuário dele no Discord.
+func botNames(c *dbot.Client) []string {
+	self, ok := c.Caches.SelfUser()
+	if !ok {
+		return nil
+	}
+	names := []string{self.Username}
+	if self.GlobalName != nil && *self.GlobalName != "" {
+		names = append(names, *self.GlobalName)
+	}
+	return names
+}
+
+// containsName diz se o texto cita algum dos nomes como palavra inteira,
+// sem diferenciar maiúsculas: "valeu Foxy!" sim, "foxyzinho" não.
+func containsName(text string, names ...string) bool {
+	lower := strings.ToLower(text)
+	for _, name := range names {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" {
+			continue
+		}
+		for start := 0; ; {
+			i := strings.Index(lower[start:], name)
+			if i < 0 {
+				break
+			}
+			i += start
+			end := i + len(name)
+			before, _ := utf8.DecodeLastRuneInString(lower[:i])
+			after, _ := utf8.DecodeRuneInString(lower[end:])
+			if (i == 0 || !isWordRune(before)) && (end == len(lower) || !isWordRune(after)) {
+				return true
+			}
+			start = i + 1
+		}
+	}
+	return false
+}
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }
 
 // runAction executa a ação do catálogo que a IA escolheu e devolve a

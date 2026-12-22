@@ -126,3 +126,31 @@ func TestReplaceRoleMentions(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestContainsName(t *testing.T) {
+	names := []string{"Foxy", "foxy.bot"}
+	cases := map[string]bool{
+		"valeu foxy, vou ver hoje!": true,
+		"FOXY!!":                    true,
+		"é o Foxy.":                 true,
+		"foxy":                      true,
+		"o foxy.bot respondeu":      true,
+		"(foxy)":                    true,
+		"foxyzinho é legal":         false,
+		"afoxy":                     false,
+		"foxy_2":                    false,
+		"fóxy":                      false,
+		"maria, bora jogar?":        false,
+		"":                          false,
+		// A primeira ocorrência é parte de outra palavra, a segunda não.
+		"foxyzinho e o foxy": true,
+	}
+	for text, want := range cases {
+		if got := containsName(text, names...); got != want {
+			t.Errorf("%q: got %v, want %v", text, got, want)
+		}
+	}
+	if containsName("foxy", "", "  ") {
+		t.Error("nome vazio não deveria casar com nada")
+	}
+}
