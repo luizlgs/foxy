@@ -48,12 +48,6 @@ assets/                        imagens do README
 docs/                          documentação: diagrama, bibliotecas e skills
 ```
 
-## Documentação
-
-- [Como funciona](docs/diagram.md): diagrama do fluxo completo, do Discord até a IA e a música.
-- [Bibliotecas e ferramentas](docs/libs.md): o que o projeto usa e para quê.
-- [Skills](docs/skills.md): como a personalidade e as regras da IA são definidas.
-
 ## Rodando
 
 Requisitos:
@@ -122,3 +116,9 @@ MUSIC_INTEGRATION=1 go test ./internal/discordbot/music -run Integration -v     
 1. Crie `internal/discordbot/commands/meucomando.go` com uma função `MeuComando() Command` que preencha `Create` (ex.: `discord.SlashCommandCreate{...}`) e `Handler` (responda com as funções de `respond.go`).
 2. Adicione `MeuComando()` em `All()` em `internal/discordbot/commands/commands.go`.
 3. Reinicie o bot. Os comandos são sincronizados com o Discord ao iniciar: novos são criados, alterados são atualizados e removidos são apagados.
+
+## Documentação
+
+- [Como funciona](docs/diagram.md): diagrama do fluxo completo, do Discord até a IA e a música.
+- [Bibliotecas e ferramentas](docs/libs.md): o que o projeto usa e para quê.
+- [Skills](docs/skills.md): como a personalidade e as regras da IA são definidas.
