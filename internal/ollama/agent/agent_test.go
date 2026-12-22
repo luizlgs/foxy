@@ -10,12 +10,13 @@ import (
 )
 
 type fakeLLM struct {
-	got   []client.Message
-	reply string
+	got    []client.Message
+	format any
+	reply  string
 }
 
-func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message) (string, error) {
-	f.got = msgs
+func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message, format any) (string, error) {
+	f.got, f.format = msgs, format
 	return f.reply, nil
 }
 
@@ -29,9 +30,13 @@ func TestAnswerBuildsConversation(t *testing.T) {
 			{FromBot: true, Content: "21h"},
 		},
 		Turn{Author: "maria", Content: "valeu"},
+		nil,
 	)
-	if err != nil || got != "beleza" {
-		t.Fatalf("got %q, %v", got, err)
+	if err != nil || got.Reply != "beleza" || got.Action != nil {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if f.format != nil {
+		t.Errorf("sem catálogo não deveria mandar format: %v", f.format)
 	}
 
 	want := []client.Message{
@@ -52,18 +57,18 @@ func TestAnswerBuildsConversation(t *testing.T) {
 
 func TestAnswerTruncates(t *testing.T) {
 	a := New(&fakeLLM{reply: strings.Repeat("é", 3000)}, "", 1)
-	got, err := a.Answer(context.Background(), nil, Turn{Content: "x"})
+	got, err := a.Answer(context.Background(), nil, Turn{Content: "x"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := utf8.RuneCountInString(got); n > MaxMessageLen {
+	if n := utf8.RuneCountInString(got.Reply); n > MaxMessageLen {
 		t.Errorf("tamanho = %d", n)
 	}
 }
 
 func TestAnswerEmpty(t *testing.T) {
 	a := New(&fakeLLM{reply: ""}, "", 1)
-	if _, err := a.Answer(context.Background(), nil, Turn{Content: "x"}); err == nil {
+	if _, err := a.Answer(context.Background(), nil, Turn{Content: "x"}, nil); err == nil {
 		t.Error("esperava erro para resposta vazia")
 	}
 }

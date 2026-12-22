@@ -55,6 +55,9 @@ type chatRequest struct {
 	Stream    bool      `json:"stream"`
 	Think     bool      `json:"think"`
 	KeepAlive string    `json:"keep_alive"`
+	// Format é um JSON Schema: força a resposta do modelo a seguir esse
+	// formato (structured outputs). Omitido = texto livre.
+	Format any `json:"format,omitempty"`
 }
 
 type chatResponse struct {
@@ -62,13 +65,16 @@ type chatResponse struct {
 	Error   string  `json:"error"`
 }
 
-// Chat envia a conversa e devolve o texto da resposta do modelo.
-func (c *Client) Chat(ctx context.Context, msgs []Message) (string, error) {
+// Chat envia a conversa e devolve o texto da resposta do modelo. format é um
+// JSON Schema que a resposta deve seguir (nil = texto livre); nesse caso o
+// texto devolvido é o JSON.
+func (c *Client) Chat(ctx context.Context, msgs []Message, format any) (string, error) {
 	body, err := json.Marshal(chatRequest{
 		Model:    c.model,
 		Messages: msgs,
 		Stream:   false,
 		Think:    c.think,
+		Format:   format,
 		// Mantém o modelo carregado entre conversas para não esperar o
 		// carregamento a cada mensagem.
 		KeepAlive: "30m",

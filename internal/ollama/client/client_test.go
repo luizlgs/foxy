@@ -18,7 +18,7 @@ func TestChat(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
 		}
-		if req.Model != "gemma4:12b" || req.Stream || req.Think || len(req.Messages) != 2 {
+		if req.Model != "gemma4:12b" || req.Stream || req.Think || len(req.Messages) != 2 || req.Format != nil {
 			t.Errorf("requisição inesperada: %+v", req)
 		}
 		w.Write([]byte(`{"message":{"role":"assistant","content":"  Olá!  "}}`))
@@ -29,7 +29,7 @@ func TestChat(t *testing.T) {
 	got, err := c.Chat(context.Background(), []Message{
 		{Role: RoleSystem, Content: "sys"},
 		{Role: RoleUser, Content: "oi"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,8 +45,31 @@ func TestChatError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := New(srv.URL, "x", false).Chat(context.Background(), nil)
+	_, err := New(srv.URL, "x", false).Chat(context.Background(), nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestChatEnviaFormat(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte(`{"message":{"role":"assistant","content":"{\"ok\":true}"}}`))
+	}))
+	defer srv.Close()
+
+	schema := map[string]any{"type": "object"}
+	out, err := New(srv.URL, "m", false).Chat(context.Background(), nil, schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != `{"ok":true}` {
+		t.Errorf("resposta = %q", out)
+	}
+	if f, ok := got["format"].(map[string]any); !ok || f["type"] != "object" {
+		t.Errorf("format enviado = %v", got["format"])
 	}
 }

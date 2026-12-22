@@ -35,12 +35,12 @@ func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	start := time.Now()
-	got, err := a.Answer(ctx, history, q)
+	got, err := a.Answer(ctx, history, q, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%s → (%s) %s", q.Content, time.Since(start).Round(time.Millisecond), got)
-	return got
+	t.Logf("%s → (%s) %s", q.Content, time.Since(start).Round(time.Millisecond), got.Reply)
+	return got.Reply
 }
 
 func TestIntegrationChat(t *testing.T) {

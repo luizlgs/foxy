@@ -85,7 +85,8 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		return
 	}
 
-	// Comandos de música (@Foxy toca <link>, pula, para, fila) vêm antes da IA.
+	// Atalho: comandos no formato exato (@Foxy toca <link>, pula, para, fila)
+	// são executados direto, sem esperar a IA (e funcionam com o Ollama fora).
 	if action, arg := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
 		stopTyping := keepTyping(client, m.ChannelID) // baixar a música leva alguns segundos
 		reply := b.music.Handle(e, authorName(m), action, arg)
@@ -106,10 +107,21 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	history := b.channelHistory(client, m, botID, log)
 	question := toTurn(m, botID)
 	question.Content = replaceRoleMentions(question.Content, botRoles)
-	answer, err := b.ai.Answer(ctx, history, question)
-	if err != nil {
+
+	// A IA recebe o catálogo de ações e diz se a mensagem pede alguma
+	// ("coloca essa pra gente ouvir <link>" → tocar_musica).
+	var actions []agent.Action
+	if b.music != nil {
+		actions = catalog()
+	}
+	res, err := b.ai.Answer(ctx, history, question, actions)
+	answer := res.Reply
+	switch {
+	case err != nil:
 		log.Error("erro ao gerar resposta da IA", "erro", err)
 		answer = fallbackReply
+	case res.Action != nil:
+		answer = b.runAction(e, res, history, log)
 	}
 	stopTyping()
 
@@ -118,6 +130,31 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		return
 	}
 	log.Info("respondeu menção", "historico", len(history), "duracao", time.Since(start).Round(time.Millisecond))
+}
+
+// runAction executa a ação do catálogo que a IA escolheu e devolve a
+// resposta para o canal.
+func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, history []agent.Turn, log *slog.Logger) string {
+	action, ok := musicActionFor(res.Action.Name)
+	if !ok {
+		return res.Reply
+	}
+
+	var arg string
+	if action == music.ActionPlay {
+		// Só aceita link que aparece de verdade na conversa.
+		texts := []string{e.Message.Content}
+		for _, t := range history {
+			texts = append(texts, t.Content)
+		}
+		arg = trustedLink(res.Action.Args["link"], texts...)
+		if arg == "" && res.Action.Args["link"] != "" {
+			log.Warn("IA devolveu um link que não está nas mensagens; ignorado", "link", res.Action.Args["link"])
+		}
+	}
+
+	log.Info("IA pediu ação do catálogo", "acao", res.Action.Name, "link", arg)
+	return b.music.Handle(e, authorName(e.Message), action, arg)
 }
 
 // sendReply responde à mensagem m. Se a mensagem original tiver sido apagada

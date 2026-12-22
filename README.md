@@ -61,6 +61,19 @@ Com alguém num canal de voz, marque o bot:
 @Foxy fila                                         mostra o que está tocando e a fila
 ```
 
+Não precisa ser nesse formato: o bot entende pedidos como "@Foxy coloca essa
+pra gente ouvir <link>" ou "@Foxy passa pra próxima". A cada menção, a IA
+recebe um **catálogo de ações** (`internal/discordbot/mentions/catalog.go`) e
+responde em JSON com a ação pedida (ou `null`) e o texto da resposta. O formato
+exato acima é executado direto, sem esperar a IA. O link só é aceito se
+aparecer nas mensagens: a IA não consegue inventar um link para o bot baixar.
+
+Para testar se a IA escolhe as ações certas:
+
+```bash
+OLLAMA_INTEGRATION=1 go test ./internal/discordbot/mentions -run Integration -v
+```
+
 O bot entra no canal de quem pediu, baixa o áudio com o **yt-dlp** (só links
 do YouTube/YouTube Music, até 100 MB), converte para Opus com o **ffmpeg** e
 toca com criptografia de ponta a ponta (DAVE, via
