@@ -22,6 +22,11 @@ type VoiceConn interface {
 // ConnFunc cria a conexão de voz de um servidor.
 type ConnFunc func(guildID snowflake.ID) VoiceConn
 
+// AliveFunc diz se conn ainda é a conexão de voz ativa do servidor. A disgo
+// descarta a conexão quando o bot sai do canal por fora (alguém o
+// desconectou, o canal foi apagado...): aí o player precisa de uma nova.
+type AliveFunc func(guildID snowflake.ID, conn VoiceConn) bool
+
 const (
 	// openTimeout é quanto esperamos para entrar no canal de voz.
 	openTimeout = 30 * time.Second
@@ -35,6 +40,7 @@ var ErrNotPlaying = errors.New("nada tocando")
 // Manager controla um player (fila + conexão de voz) por servidor.
 type Manager struct {
 	conns       ConnFunc
+	alive       AliveFunc
 	streams     StreamFunc
 	idleTimeout time.Duration
 	log         *slog.Logger
@@ -43,14 +49,19 @@ type Manager struct {
 	players map[snowflake.ID]*guildPlayer
 }
 
-// NewManager cria o gerenciador. idleTimeout é quanto o bot fica no canal
-// depois que a fila acaba (0 = DefaultIdleTimeout).
-func NewManager(conns ConnFunc, streams StreamFunc, idleTimeout time.Duration, log *slog.Logger) *Manager {
+// NewManager cria o gerenciador. alive diz se uma conexão ainda vale (nil =
+// sempre); idleTimeout é quanto o bot fica no canal depois que a fila acaba
+// (0 = DefaultIdleTimeout).
+func NewManager(conns ConnFunc, alive AliveFunc, streams StreamFunc, idleTimeout time.Duration, log *slog.Logger) *Manager {
 	if idleTimeout <= 0 {
 		idleTimeout = DefaultIdleTimeout
 	}
+	if alive == nil {
+		alive = func(snowflake.ID, VoiceConn) bool { return true }
+	}
 	return &Manager{
 		conns:       conns,
+		alive:       alive,
 		streams:     streams,
 		idleTimeout: idleTimeout,
 		log:         log,
@@ -105,6 +116,20 @@ func (m *Manager) Queue(guildID snowflake.ID) (*Track, []Track) {
 	return p.snapshot()
 }
 
+// CheckConnection encerra o player do servidor se a conexão de voz dele
+// morreu (o bot foi desconectado do canal por alguém). Chame quando o bot
+// sair de um canal de voz. Não afeta um player com conexão válida, então um
+// aviso atrasado de uma conexão antiga não derruba a atual.
+func (m *Manager) CheckConnection(guildID snowflake.ID) {
+	p := m.get(guildID)
+	if p == nil || m.alive(guildID, p.conn) {
+		return
+	}
+	if p.lose() {
+		p.log.Info("bot foi desconectado do canal de voz; fila descartada")
+	}
+}
+
 // Close para todos os players (ao desligar o bot).
 func (m *Manager) Close() {
 	m.mu.Lock()
@@ -138,8 +163,14 @@ func (m *Manager) player(guildID, channelID snowflake.ID) (*guildPlayer, error) 
 			break
 		}
 		if !p.isStopping() {
-			m.mu.Unlock()
-			return p, nil
+			if m.alive(guildID, p.conn) {
+				m.mu.Unlock()
+				return p, nil
+			}
+			// A conexão morreu (desconectaram o bot): descarta o player.
+			if p.lose() {
+				p.log.Info("conexão de voz perdida; entrando de novo no canal")
+			}
 		}
 		// Está saindo do canal: espera terminar para criar um novo.
 		m.mu.Unlock()
@@ -198,6 +229,9 @@ type guildPlayer struct {
 	current  *Track
 	stream   Stream
 	stopping bool
+	// connLost indica que a conexão já foi fechada por fora: não precisa
+	// (nem deve) fechar de novo ao encerrar.
+	connLost bool
 
 	wake   chan struct{} // avisa run que chegou música ou pediram para parar
 	exited chan struct{} // fecha quando run termina
@@ -239,6 +273,23 @@ func (p *guildPlayer) skip() (Track, error) {
 func (p *guildPlayer) stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.stopLocked()
+}
+
+// lose encerra o player porque a conexão morreu. Devolve false se ele já
+// estava encerrando.
+func (p *guildPlayer) lose() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stopping {
+		return false
+	}
+	p.connLost = true
+	p.stopLocked()
+	return true
+}
+
+func (p *guildPlayer) stopLocked() {
 	p.stopping = true
 	for _, t := range p.queue {
 		t.Cleanup()
@@ -272,7 +323,14 @@ func (p *guildPlayer) signal() {
 // run toca as músicas da fila até pararem o player ou a fila ficar vazia
 // por mais que o tempo de espera. Depois sai do canal de voz.
 func (p *guildPlayer) run() {
-	defer closeConn(p.conn)
+	defer func() {
+		p.mu.Lock()
+		lost := p.connLost
+		p.mu.Unlock()
+		if !lost {
+			closeConn(p.conn)
+		}
+	}()
 	for {
 		t, ok := p.next()
 		if !ok {

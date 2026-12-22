@@ -24,6 +24,20 @@ type fakeConn struct {
 	closed    bool
 	providers []voice.OpusFrameProvider
 	openErr   error
+	// dead simula a disgo descartando a conexão (bot desconectado por fora).
+	dead bool
+}
+
+func (c *fakeConn) kill() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dead = true
+}
+
+func (c *fakeConn) isAlive() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.dead
 }
 
 func (c *fakeConn) Open(_ context.Context, channelID snowflake.ID, _, _ bool) error {
@@ -97,6 +111,7 @@ func newHarness(t *testing.T, idle time.Duration) *harness {
 			h.conns = append(h.conns, c)
 			return c
 		},
+		func(_ snowflake.ID, c VoiceConn) bool { return c.(*fakeConn).isAlive() },
 		func(path string) (Stream, error) {
 			s := &fakeStream{path: path, done: make(chan struct{})}
 			h.started <- s
@@ -265,4 +280,59 @@ func TestErroAoEntrarNoCanal(t *testing.T) {
 	if c, q := h.m.Queue(guild); c != nil || q != nil {
 		t.Error("não deveria sobrar player")
 	}
+}
+
+// Reproduz o bug: desconectaram o bot do canal e pediram outra música. O
+// bot respondia "tocando" mas não entrava de novo no canal.
+func TestEntraDeNovoDepoisDeDesconectado(t *testing.T) {
+	h := newHarness(t, time.Minute)
+	a := track(t, "a")
+	h.m.Enqueue(guild, channel, a)
+	first := h.waitStart(t)
+
+	// Alguém desconecta o bot: a disgo descarta a conexão e fecha o áudio.
+	h.conn(0).kill()
+	first.Close()
+
+	b := track(t, "b")
+	pos, err := h.m.Enqueue(guild, channel, b)
+	if err != nil || pos != 0 {
+		t.Fatalf("pedido depois de desconectado: pos=%d err=%v, esperava tocar já", pos, err)
+	}
+	if next := h.waitStart(t); next.path != b.Path {
+		t.Fatalf("tocando %s, esperava b", next.path)
+	}
+	if h.connCount() != 2 {
+		t.Fatalf("conexões = %d, esperava uma nova", h.connCount())
+	}
+	if h.conn(1).channel() != channel {
+		t.Error("a nova conexão deveria entrar no canal")
+	}
+	if h.conn(0).isClosed() {
+		t.Error("a conexão morta já foi fechada pela disgo; o player não deveria fechar de novo")
+	}
+}
+
+func TestCheckConnection(t *testing.T) {
+	h := newHarness(t, time.Minute)
+	a, b := track(t, "a"), track(t, "b")
+	h.m.Enqueue(guild, channel, a)
+	h.waitStart(t)
+	h.m.Enqueue(guild, channel, b)
+
+	// Com a conexão viva, nada muda (ex.: aviso atrasado de uma conexão antiga).
+	h.m.CheckConnection(guild)
+	if cur, q := h.m.Queue(guild); cur == nil || len(q) != 1 {
+		t.Fatalf("conexão viva não deveria ser afetada: %v %v", cur, q)
+	}
+
+	h.conn(0).kill()
+	h.m.CheckConnection(guild)
+	waitFor(t, "descartar o player", func() bool { c, _ := h.m.Queue(guild); return c == nil })
+	waitFor(t, "apagar os arquivos", func() bool { return !fileExists(a.Path) && !fileExists(b.Path) })
+	if h.conn(0).isClosed() {
+		t.Error("não deveria fechar de novo uma conexão que a disgo já fechou")
+	}
+
+	h.m.CheckConnection(guild) // sem player: não faz nada
 }

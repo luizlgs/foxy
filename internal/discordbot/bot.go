@@ -79,6 +79,12 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 	musicLog := log.With("modulo", "musica")
 	b.music = music.NewManager(
 		func(guildID snowflake.ID) music.VoiceConn { return client.VoiceManager.CreateConn(guildID) },
+		// A conexão vale enquanto for a que a disgo tem para o servidor; ela é
+		// descartada quando alguém desconecta o bot do canal.
+		func(guildID snowflake.ID, conn music.VoiceConn) bool {
+			cur := client.VoiceManager.GetConn(guildID)
+			return cur != nil && music.VoiceConn(cur) == conn
+		},
 		music.FFmpegStream,
 		music.DefaultIdleTimeout,
 		musicLog,
@@ -91,7 +97,10 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 	mentionHandler := mentions.New(ai,
 		&music.Commands{Manager: b.music, Downloader: downloader, Log: musicLog},
 		cfg.HistorySize, log)
-	client.AddEventListeners(dbot.NewListenerFunc(mentionHandler.OnGuildMessageCreate))
+	client.AddEventListeners(
+		dbot.NewListenerFunc(mentionHandler.OnGuildMessageCreate),
+		dbot.NewListenerFunc(b.onGuildVoiceLeave),
+	)
 	return b, nil
 }
 
@@ -140,6 +149,15 @@ func (b *Bot) registerCommands() error {
 
 func (b *Bot) onReady(e *events.Ready) {
 	b.log.Info("conectado", "usuario", e.User.Username, "servidores", len(e.Guilds))
+}
+
+// onGuildVoiceLeave libera o player de música quando o bot sai de um canal
+// de voz por fora (alguém o desconectou), para o próximo pedido entrar de novo.
+func (b *Bot) onGuildVoiceLeave(e *events.GuildVoiceLeave) {
+	if e.VoiceState.UserID != e.Client().ID() {
+		return
+	}
+	b.music.CheckConnection(e.VoiceState.GuildID)
 }
 
 func (b *Bot) onCommand(e *events.ApplicationCommandInteractionCreate) {
