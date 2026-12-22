@@ -1,58 +1,99 @@
-# Foxy
+<p align="center">
+  <img src="assets/foxy-avatar.png" width="180" alt="Foxy, uma raposa em pixel art">
+</p>
 
-Bot do Discord em Go usando [disgo](https://github.com/disgoorg/disgo),
-com respostas geradas por IA local via [Ollama](https://ollama.com).
+<h1 align="center">Foxy</h1>
+
+<p align="center">
+  O Foxy é um Bot de Discord em Go que conversa com IA local e toca músicas em canais de voz.
+</p>
+
+## Funcionalidades
+
+**Conversa com IA**
+- Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot. Fora isso, fica quieto.
+- Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
+- Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 10) e mostra "digitando…" enquanto pensa.
+- Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
+- Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
+
+**Ações a partir de pedidos livres**
+- A cada menção, a IA recebe um **catálogo de ações** e diz se a mensagem pede alguma. "@Foxy coloca essa pra gente ouvir <link>" vira `tocar_musica`, e "@Foxy passa pra próxima" vira `pular_musica`.
+- A resposta vem em JSON forçado por um JSON Schema (structured outputs do Ollama). A ação é sempre uma do catálogo ou `null`.
+
+**Música em canais de voz**
+- Toca links do YouTube e do YouTube Music no canal de voz de quem pediu.
+- Mantém uma fila por servidor e aceita pular, parar e mostrar a fila.
+- Sai do canal depois de 2 minutos com a fila vazia. Se alguém o desconectar, descarta a fila e entra de novo no próximo pedido.
+- A voz usa criptografia de ponta a ponta (DAVE), obrigatória no Discord desde março de 2026.
+
+**Segurança**
+- As respostas nunca notificam `@everyone`, `@here` nem cargos. Só quem marcou o bot recebe notificação.
+- A IA não consegue inventar links: o bot só baixa um link que aparece de verdade nas mensagens do canal.
+- Só aceita links do YouTube e YouTube Music, com até 100 MB.
 
 ## Estrutura
 
 ```
 cmd/foxy/                      ponto de entrada (main)
-internal/config/               leitura de configuração (env / token.txt / skills)
+internal/config/               configuração (env, token.txt) e leitura das skills
 internal/discordbot/           conexão com o Discord e registro de comandos
-internal/discordbot/commands/  um arquivo por slash command
-internal/discordbot/mentions/  responde quando marcam o bot (música ou IA)
-internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor para tocar música
+internal/discordbot/commands/  slash commands (hoje nenhum)
+internal/discordbot/mentions/  responde quando marcam o bot (música ou IA) e o catálogo de ações
+internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
-internal/ollama/agent/         monta a conversa (skills + histórico) e limita concorrência
-skills/                        skills em .md: personalidade e instruções da IA
+internal/ollama/agent/         monta a conversa (skills + histórico + catálogo) e limita concorrência
+skills/                        skills em .md: personalidade e regras da IA
+assets/                        imagens do README
+docs/                          documentação: diagrama, bibliotecas e skills
 ```
 
-## IA
+## Documentação
 
-O bot responde com a IA só quando alguém o marca numa mensagem
-(`@Foxy me recomenda um filme`). Fora isso, fica quieto.
+- [Como funciona](docs/diagram.md): diagrama do fluxo completo, do Discord até a IA e a música.
+- [Bibliotecas e ferramentas](docs/libs.md): o que o projeto usa e para quê.
+- [Skills](docs/skills.md): como a personalidade e as regras da IA são definidas.
 
-Requer o Ollama rodando com o modelo baixado:
+## Rodando
+
+Requisitos:
 
 ```bash
-ollama pull gemma4:12b
-ollama serve   # ou abra o app Ollama
+brew install go ollama yt-dlp ffmpeg
+ollama pull gemma4:26b
+ollama serve          # ou abra o app Ollama
 ```
 
-Configuração em `.env.example` (`OLLAMA_MODEL`, `BOT_HISTORY`, `BOT_SKILLS_DIR`...).
-Se o Ollama estiver fora do ar, o bot responde uma mensagem padrão.
+No [Developer Portal](https://discord.com/developers/applications):
+- Em **Bot → Privileged Gateway Intents**, ative a **Message Content Intent**. Sem ela, o Discord esconde o texto de quem marca o cargo do bot, e o bot nem conecta (erro `4014: Disallowed intent(s)`).
+- Convide o bot com os scopes `bot` e `applications.commands`.
+- Dê a ele as permissões **View Channel**, **Send Messages** e **Read Message History** nos canais de texto, e **Connect** e **Speak** nos de voz.
 
-Teste contra o Ollama real:
+Depois:
 
 ```bash
-OLLAMA_INTEGRATION=1 go test ./internal/ollama/agent -run Integration -v
+make run
 ```
 
-## Skills
+O token vem de `DISCORD_TOKEN` ou, se vazio, do arquivo `token.txt` (que está no `.gitignore`).
 
-O comportamento da IA é definido por arquivos `.md` na pasta `skills/`.
-A personalidade fica em `skills/personalidade.md`.
+## Configuração
 
-Ao iniciar, o bot lê todos os `skills/*.md` (ordem alfabética, sem subpastas)
-e junta o conteúdo no prompt de sistema do modelo. Para criar uma skill, crie
-um `.md` novo com instruções diretas ("quando X, faça Y"; "nunca faça Z") e
-reinicie o bot. O log de inicialização mostra quais skills foram carregadas.
+Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 
-Todas as skills vão em todas as conversas: mantenha-as curtas.
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `DISCORD_TOKEN` | conteúdo de `token.txt` | Token do bot |
+| `DISCORD_GUILD_ID` | (global) | Registra os slash commands só nesse servidor (aparecem na hora) |
+| `OLLAMA_URL` | `http://localhost:11434` | Endereço do Ollama |
+| `OLLAMA_MODEL` | `gemma4:26b` | Modelo usado |
+| `OLLAMA_THINK` | `false` | Modo de raciocínio: respostas melhores, mas bem mais lentas |
+| `BOT_HISTORY` | `10` | Mensagens anteriores do canal usadas como contexto (`0` desliga) |
+| `BOT_SKILLS_DIR` | `skills` | Pasta das skills |
+| `MUSIC_DIR` | pasta temporária do sistema | Onde as músicas ficam enquanto tocam |
+| `DEBUG` | (desligado) | Qualquer valor liga logs de debug |
 
 ## Música
-
-Com alguém num canal de voz, marque o bot:
 
 ```
 @Foxy toca https://music.youtube.com/watch?v=...   baixa e toca (ou põe na fila)
@@ -61,61 +102,23 @@ Com alguém num canal de voz, marque o bot:
 @Foxy fila                                         mostra o que está tocando e a fila
 ```
 
-Não precisa ser nesse formato: o bot entende pedidos como "@Foxy coloca essa
-pra gente ouvir <link>" ou "@Foxy passa pra próxima". A cada menção, a IA
-recebe um **catálogo de ações** (`internal/discordbot/mentions/catalog.go`) e
-responde em JSON com a ação pedida (ou `null`) e o texto da resposta. O formato
-exato acima é executado direto, sem esperar a IA. O link só é aceito se
-aparecer nas mensagens: a IA não consegue inventar um link para o bot baixar.
+Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem. "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
 
-Para testar se a IA escolhe as ações certas:
+Para adicionar uma ação ao catálogo, inclua uma entrada em `internal/discordbot/mentions/catalog.go`. A IA decide pela **descrição**, então explique quando usar a ação e dê exemplos de frases.
 
-```bash
-OLLAMA_INTEGRATION=1 go test ./internal/discordbot/mentions -run Integration -v
-```
+Se os downloads começarem a falhar, atualize o yt-dlp (`brew upgrade yt-dlp`). Tocar áudio do YouTube fora do player oficial vai contra os termos de uso do YouTube.
 
-O bot entra no canal de quem pediu, baixa o áudio com o **yt-dlp** (só links
-do YouTube/YouTube Music, até 100 MB), converte para Opus com o **ffmpeg** e
-toca com criptografia de ponta a ponta (DAVE, via
-[dave-go](https://github.com/thomas-vilte/dave-go)). Os arquivos ficam em
-`MUSIC_DIR` só enquanto tocam. Com a fila vazia por 2 minutos, o bot sai do canal.
-
-Requer:
+## Testes
 
 ```bash
-brew install yt-dlp ffmpeg
+make test                                                                  # testes unitários
+OLLAMA_INTEGRATION=1 go test ./internal/ollama/agent -run Integration -v    # IA real
+OLLAMA_INTEGRATION=1 go test ./internal/discordbot/mentions -run Integration -v  # IA escolhe as ações certas
+MUSIC_INTEGRATION=1 go test ./internal/discordbot/music -run Integration -v      # YouTube real
 ```
 
-e as permissões **Connect** e **Speak** nos canais de voz. Se downloads
-começarem a falhar, atualize o yt-dlp (`brew upgrade yt-dlp`).
+## Novo slash command
 
-Teste contra o YouTube real:
-
-```bash
-MUSIC_INTEGRATION=1 go test ./internal/discordbot/music -run Integration -v
-```
-
-## Rodando
-
-O token vem de `DISCORD_TOKEN` ou, se vazio, do arquivo `token.txt`.
-
-```bash
-export DISCORD_GUILD_ID=id_do_servidor   # opcional: comandos aparecem na hora
-make run
-```
-
-No Developer Portal, em **Bot → Privileged Gateway Intents**, a **Message Content
-Intent** precisa estar ativada: sem ela o Discord esconde o texto de quem marca o
-cargo do bot, e o bot nem conecta (erro `4014: Disallowed intent(s)`).
-
-O bot precisa ter sido convidado com os scopes `bot` e `applications.commands`,
-e nos canais precisa de **View Channel**, **Send Messages** e **Read Message History**.
-
-## Novo comando
-
-1. Crie `internal/discordbot/commands/meucomando.go` com uma função `MeuComando() Command`
-   que preencha `Create` (ex.: `discord.SlashCommandCreate{...}`) e `Handler`
-   (responda com as funções de `respond.go`).
+1. Crie `internal/discordbot/commands/meucomando.go` com uma função `MeuComando() Command` que preencha `Create` (ex.: `discord.SlashCommandCreate{...}`) e `Handler` (responda com as funções de `respond.go`).
 2. Adicione `MeuComando()` em `All()` em `internal/discordbot/commands/commands.go`.
-3. Reinicie o bot: os comandos são sincronizados com o Discord ao iniciar
-   (novos são criados, alterados atualizados e removidos apagados).
+3. Reinicie o bot. Os comandos são sincronizados com o Discord ao iniciar: novos são criados, alterados são atualizados e removidos são apagados.
