@@ -104,6 +104,10 @@ export DISCORD_GUILD_ID=id_do_servidor   # opcional: comandos aparecem na hora
 make run
 ```
 
+No Developer Portal, em **Bot → Privileged Gateway Intents**, a **Message Content
+Intent** precisa estar ativada: sem ela o Discord esconde o texto de quem marca o
+cargo do bot, e o bot nem conecta (erro `4014: Disallowed intent(s)`).
+
 O bot precisa ter sido convidado com os scopes `bot` e `applications.commands`,
 e nos canais precisa de **View Channel**, **Send Messages** e **Read Message History**.
 

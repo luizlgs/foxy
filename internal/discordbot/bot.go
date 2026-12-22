@@ -46,11 +46,14 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 
 	client, err := disgo.New(cfg.Token,
 		dbot.WithLogger(log),
-		// Nenhuma intent privilegiada: mensagens que marcam o bot chegam com o
-		// texto mesmo sem a intent Message Content.
 		dbot.WithGatewayConfigOpts(gateway.WithIntents(
 			gateway.IntentGuilds,
 			gateway.IntentGuildMessages,
+			// Privilegiada: precisa estar ativada no Developer Portal (Bot >
+			// Privileged Gateway Intents > Message Content). Sem ela o Discord
+			// esconde o texto de quem marca o CARGO do bot (só libera quando
+			// marcam o usuário), e o bot não consegue responder.
+			gateway.IntentMessageContent,
 			// Para saber em qual canal de voz está quem pediu uma música.
 			gateway.IntentGuildVoiceStates,
 		)),

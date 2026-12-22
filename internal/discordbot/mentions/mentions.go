@@ -27,8 +27,9 @@ const (
 	// fallbackReply é enviado quando a IA falha (Ollama fora do ar, timeout...).
 	fallbackReply = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
 	// noContentReply é enviado quando o Discord não entrega o texto da mensagem
-	// (acontece se marcarem o cargo do bot e ele não contar como menção).
-	noContentReply = "Não consegui ler sua mensagem 😕 Me marca escolhendo o **usuário** Foxy na lista do @ (não o cargo)."
+	// (acontece se a intent Message Content for desativada no Developer Portal:
+	// aí o texto de quem marca o cargo do bot chega vazio).
+	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
 )
 
 // Handler responde às menções ao bot.
@@ -75,10 +76,11 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 
 	client := e.Client().Rest
 
-	// Sem a intent Message Content o Discord só entrega o texto de mensagens
-	// que marcam o bot. Se chegou vazio, não há pergunta para a IA.
+	// Com a intent Message Content o texto sempre chega; sem ela, o Discord só
+	// entrega o texto de mensagens que marcam o usuário do bot (não o cargo).
+	// Se chegou vazio, não há pergunta para a IA.
 	if strings.TrimSpace(m.Content) == "" {
-		log.Warn("menção chegou sem texto (cargo do bot não liberou o conteúdo?)", "via_cargo", len(botRoles) > 0)
+		log.Warn("menção chegou sem texto: a intent Message Content está ativada no Developer Portal?", "via_cargo", len(botRoles) > 0)
 		if err := sendReply(client, m, noContentReply, log); err != nil {
 			log.Error("erro ao enviar resposta", "erro", err)
 		}
@@ -181,9 +183,9 @@ func sendReply(client rest.Rest, m discord.Message, content string, log *slog.Lo
 }
 
 // channelHistory busca as mensagens anteriores do canal, da mais antiga à
-// mais recente. Sem a intent Message Content o Discord devolve texto vazio
-// nas mensagens que não envolvem o bot; essas são ignoradas, então o
-// contexto fica sendo só a conversa com o bot.
+// mais recente, para a IA ter o contexto da conversa. Mensagens sem texto
+// (só imagem, ou texto escondido pelo Discord sem a intent Message Content)
+// são ignoradas.
 func (b *Handler) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []agent.Turn {
 	if b.historySize == 0 {
 		return nil
