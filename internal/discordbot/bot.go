@@ -9,6 +9,7 @@ import (
 
 	"github.com/disgoorg/disgo"
 	dbot "github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/cache"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
@@ -54,6 +55,10 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 		// Cada evento roda na sua própria goroutine: uma menção esperando a IA
 		// não trava as outras.
 		dbot.WithEventManagerConfigOpts(dbot.WithAsyncEventsEnabled()),
+		// Guarda os cargos dos servidores: o Discord cria um cargo com o nome
+		// do bot, e quem escolhe esse cargo no autocomplete do @ marca o cargo
+		// em vez do usuário. Precisamos dos cargos para reconhecer esse caso.
+		dbot.WithCacheConfigOpts(cache.WithCaches(cache.FlagRoles)),
 		dbot.WithEventListenerFunc(b.onReady),
 		dbot.WithEventListenerFunc(b.onGuildMessageCreate),
 		dbot.WithEventListenerFunc(b.onCommand),

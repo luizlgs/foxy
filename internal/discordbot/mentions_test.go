@@ -84,3 +84,45 @@ func TestToTurn(t *testing.T) {
 		t.Errorf("mensagem do bot: %+v", bot)
 	}
 }
+
+func TestBotRoleMentions(t *testing.T) {
+	roles := map[snowflake.ID]discord.Role{
+		// Cargo criado pelo Discord para o Foxy.
+		50: {ID: 50, Name: "Foxy", Tags: &discord.RoleTag{BotID: ptr(botID)}},
+		// Cargo de outro bot.
+		51: {ID: 51, Name: "OutroBot", Tags: &discord.RoleTag{BotID: ptr(snowflake.ID(9999))}},
+		// Cargo comum.
+		52: {ID: 52, Name: "Moderação"},
+	}
+	lookup := func(id snowflake.ID) (discord.Role, bool) {
+		r, ok := roles[id]
+		return r, ok
+	}
+
+	cases := []struct {
+		name  string
+		roles []snowflake.ID
+		want  int
+	}{
+		{"cargo do Foxy", []snowflake.ID{50}, 1},
+		{"cargo de outro bot", []snowflake.ID{51}, 0},
+		{"cargo comum", []snowflake.ID{52}, 0},
+		{"cargo fora do cache", []snowflake.ID{53}, 0},
+		{"vários, um é do Foxy", []snowflake.ID{52, 50, 51}, 1},
+		{"nenhum", nil, 0},
+	}
+	for _, c := range cases {
+		got := botRoleMentions(discord.Message{MentionRoles: c.roles}, botID, lookup)
+		if len(got) != c.want {
+			t.Errorf("%s: got %d cargos, want %d", c.name, len(got), c.want)
+		}
+	}
+}
+
+func TestReplaceRoleMentions(t *testing.T) {
+	roles := []discord.Role{{ID: 50, Name: "Foxy"}}
+	got := replaceRoleMentions("<@&50> me recomenda um filme <@&52>", roles)
+	if want := "@Foxy me recomenda um filme <@&52>"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

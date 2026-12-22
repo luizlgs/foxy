@@ -22,6 +22,9 @@ const (
 	mentionTimeout = 2 * time.Minute
 	// fallbackReply é enviado quando a IA falha (Ollama fora do ar, timeout...).
 	fallbackReply = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
+	// noContentReply é enviado quando o Discord não entrega o texto da mensagem
+	// (acontece se marcarem o cargo do bot e ele não contar como menção).
+	noContentReply = "Não consegui ler sua mensagem 😕 Me marca escolhendo o **usuário** Foxy na lista do @ (não o cargo)."
 )
 
 // onGuildMessageCreate responde com a IA às mensagens que marcam o bot (@Foxy).
@@ -32,11 +35,19 @@ func (b *Bot) onGuildMessageCreate(e *events.GuildMessageCreate) {
 		return
 	}
 	botID := selfID(e.Client())
-	if !mentionsUser(m, botID) {
+	botRoles := botRoleMentions(m, botID, func(roleID snowflake.ID) (discord.Role, bool) {
+		return e.Client().Caches.Role(e.GuildID, roleID)
+	})
+	if !mentionsUser(m, botID) && len(botRoles) == 0 {
+		b.log.Debug("mensagem ignorada: não marca o bot",
+			"canal", m.ChannelID, "usuario", m.Author.Username,
+			"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
+			"tamanho_texto", len(m.Content))
 		return
 	}
 
 	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username)
+	log.Debug("menção recebida", "via_cargo", len(botRoles) > 0, "tamanho_texto", len(m.Content))
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("panic ao responder menção", "panic", r)
@@ -44,6 +55,17 @@ func (b *Bot) onGuildMessageCreate(e *events.GuildMessageCreate) {
 	}()
 
 	client := e.Client().Rest
+
+	// Sem a intent Message Content o Discord só entrega o texto de mensagens
+	// que marcam o bot. Se chegou vazio, não há pergunta para a IA.
+	if strings.TrimSpace(m.Content) == "" {
+		log.Warn("menção chegou sem texto (cargo do bot não liberou o conteúdo?)", "via_cargo", len(botRoles) > 0)
+		if err := sendReply(client, m, noContentReply, log); err != nil {
+			log.Error("erro ao enviar resposta", "erro", err)
+		}
+		return
+	}
+
 	stopTyping := keepTyping(client, m.ChannelID)
 	defer stopTyping()
 
@@ -52,7 +74,9 @@ func (b *Bot) onGuildMessageCreate(e *events.GuildMessageCreate) {
 
 	start := time.Now()
 	history := b.channelHistory(client, m, botID, log)
-	answer, err := b.ai.Answer(ctx, history, toTurn(m, botID))
+	question := toTurn(m, botID)
+	question.Content = replaceRoleMentions(question.Content, botRoles)
+	answer, err := b.ai.Answer(ctx, history, question)
 	if err != nil {
 		log.Error("erro ao gerar resposta da IA", "erro", err)
 		answer = fallbackReply
@@ -144,6 +168,28 @@ func authorName(m discord.Message) string {
 		return *m.Member.Nick
 	}
 	return m.Author.EffectiveName()
+}
+
+// botRoleMentions devolve os cargos do próprio bot (criados pelo Discord ao
+// convidá-lo, com o mesmo nome) que a mensagem marca. role busca o cargo
+// pelo ID (no cache do servidor).
+func botRoleMentions(m discord.Message, botID snowflake.ID, role func(snowflake.ID) (discord.Role, bool)) []discord.Role {
+	var found []discord.Role
+	for _, id := range m.MentionRoles {
+		r, ok := role(id)
+		if ok && r.Tags != nil && r.Tags.BotID != nil && *r.Tags.BotID == botID {
+			found = append(found, r)
+		}
+	}
+	return found
+}
+
+// replaceRoleMentions troca <@&id> dos cargos dados por @nome-do-cargo.
+func replaceRoleMentions(content string, roles []discord.Role) string {
+	for _, r := range roles {
+		content = strings.ReplaceAll(content, "<@&"+r.ID.String()+">", "@"+r.Name)
+	}
+	return content
 }
 
 // mentionsUser diz se a mensagem marca diretamente o usuário (@bot).
