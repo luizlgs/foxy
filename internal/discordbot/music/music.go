@@ -40,9 +40,11 @@ var (
 //
 //	@Foxy toca <link>   @Foxy pula   @Foxy para   @Foxy fila
 //
-// "pula", "para" e "fila" só valem sozinhos na mensagem, para não confundir
-// com conversa ("@Foxy para de falar" vai para a IA). Devolve o argumento
-// (o link, para ActionPlay).
+// Em "toca", o link pode estar em qualquer lugar da mensagem ("toca essa
+// <link>"); sem link, só "toca" sozinho vale (para explicar o uso) e o resto
+// ("toca algo animado") fica para a IA. "pula", "para" e "fila" só valem
+// sozinhos, para não confundir com conversa ("@Foxy para de falar" vai para
+// a IA). Devolve o argumento (o link, para ActionPlay).
 func ParseAction(content string) (Action, string) {
 	fields := strings.Fields(mentionToken.ReplaceAllString(content, " "))
 	if len(fields) == 0 {
@@ -52,10 +54,13 @@ func ParseAction(content string) (Action, string) {
 
 	switch {
 	case playWords[word]:
-		if len(fields) < 2 {
+		if urls := FindURLs(strings.Join(fields[1:], " ")); len(urls) > 0 {
+			return ActionPlay, urls[0]
+		}
+		if len(fields) == 1 {
 			return ActionPlay, ""
 		}
-		return ActionPlay, fields[1]
+		return ActionNone, ""
 	case len(fields) > 1:
 		return ActionNone, ""
 	case skipWords[word]:
@@ -108,6 +113,7 @@ func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) str
 	}
 	link, err := NormalizeURL(arg)
 	if err != nil {
+		c.Log.Info("link recusado", "link", arg)
 		return "Esse link não rola 😕 Só aceito links do YouTube ou YouTube Music."
 	}
 

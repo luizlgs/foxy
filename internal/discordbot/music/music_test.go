@@ -13,7 +13,13 @@ func TestParseAction(t *testing.T) {
 		name string
 	}{
 		{"<@1001> toca https://music.youtube.com/watch?v=abc", ActionPlay, "https://music.youtube.com/watch?v=abc", "toca com link"},
-		{"<@!1001> Tocar <https://youtu.be/abc>", ActionPlay, "<https://youtu.be/abc>", "maiúscula e link com <>"},
+		{"<@!1001> Tocar <https://youtu.be/abc>", ActionPlay, "https://youtu.be/abc", "maiúscula e link com <>"},
+		// O bug: a palavra depois de "toca" era tratada como link.
+		{"<@1001> toca essa https://music.youtube.com/watch?v=abc", ActionPlay, "https://music.youtube.com/watch?v=abc", "toca essa <link>"},
+		{"<@1001> toca a música https://youtu.be/abc!", ActionPlay, "https://youtu.be/abc", "link no meio com pontuação"},
+		{"<@1001> toca https://youtu.be/abc e depois https://youtu.be/def", ActionPlay, "https://youtu.be/abc", "dois links: o primeiro"},
+		{"<@1001> toca algo animado", ActionNone, "", "toca sem link vai para a IA"},
+		{"<@1001> toca https://open.spotify.com/track/x", ActionPlay, "https://open.spotify.com/track/x", "link de outro site (recusado depois)"},
 		{"<@&50> play https://youtu.be/abc", ActionPlay, "https://youtu.be/abc", "via cargo do bot"},
 		{"toca https://youtu.be/abc <@1001>", ActionPlay, "https://youtu.be/abc", "menção no fim"},
 		{"<@1001> toca", ActionPlay, "", "toca sem link"},
@@ -56,5 +62,16 @@ func TestFormatQueue(t *testing.T) {
 	}
 	if !strings.Contains(got, "… e mais 2") {
 		t.Errorf("deveria dizer quantas faltam: %q", got)
+	}
+}
+
+func TestFindURLs(t *testing.T) {
+	got := FindURLs("ouve <https://youtu.be/a> e https://music.youtube.com/watch?v=b&list=c. valeu (https://youtu.be/d)")
+	want := []string{"https://youtu.be/a", "https://music.youtube.com/watch?v=b&list=c", "https://youtu.be/d"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := FindURLs("sem link"); len(got) != 0 {
+		t.Errorf("sem link: %q", got)
 	}
 }

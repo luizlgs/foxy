@@ -12,11 +12,26 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 // ErrInvalidURL indica um link que não é do YouTube/YouTube Music.
 var ErrInvalidURL = errors.New("link inválido: use um link do YouTube ou YouTube Music")
+
+// urlPattern acha links no texto (com ou sem os <> que o Discord usa para
+// esconder a prévia).
+var urlPattern = regexp.MustCompile(`https?://[^\s<>]+`)
+
+// FindURLs devolve os links que aparecem no texto, na ordem, sem pontuação
+// grudada no fim ("ouve essa https://youtu.be/x!" → "https://youtu.be/x").
+func FindURLs(text string) []string {
+	found := urlPattern.FindAllString(text, -1)
+	for i, u := range found {
+		found[i] = strings.TrimRight(u, ".,!?)")
+	}
+	return found
+}
 
 // allowedHosts são os domínios aceitos para tocar música.
 var allowedHosts = map[string]bool{

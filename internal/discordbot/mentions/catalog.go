@@ -1,9 +1,6 @@
 package mentions
 
 import (
-	"regexp"
-	"strings"
-
 	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
 )
@@ -71,10 +68,6 @@ func musicActionFor(name string) (music.Action, bool) {
 	return music.ActionNone, false
 }
 
-// urlPattern acha links no texto (com ou sem os <> que o Discord usa para
-// esconder a prévia).
-var urlPattern = regexp.MustCompile(`https?://[^\s<>]+`)
-
 // trustedLink confere se o link que a IA devolveu aparece de verdade nas
 // mensagens: a IA nunca pode inventar um link para o bot baixar. Devolve o
 // link encontrado nas mensagens (não o texto da IA), ou "" se não bater.
@@ -84,8 +77,7 @@ func trustedLink(fromAI string, texts ...string) string {
 		return ""
 	}
 	for _, text := range texts {
-		for _, found := range urlPattern.FindAllString(text, -1) {
-			found = strings.TrimRight(found, ".,!?)")
+		for _, found := range music.FindURLs(text) {
 			if got, err := music.NormalizeURL(found); err == nil && got == want {
 				return got
 			}
