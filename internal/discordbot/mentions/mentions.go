@@ -19,6 +19,8 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
+	"foxy/internal/discordbot/catalog"
+	"foxy/internal/discordbot/followup"
 	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
 )
@@ -42,13 +44,13 @@ type Handler struct {
 	historySize int
 	// followUps conta as próximas mensagens (sem menção) que o bot lê depois
 	// de responder a uma menção.
-	followUps *followUps
+	followUps *followup.Window
 	log       *slog.Logger
 }
 
 // New cria o handler. music pode ser nil (sem comandos de música).
 func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
-	return &Handler{ai: ai, music: musicCmds, historySize: historySize, followUps: newFollowUps(), log: log}
+	return &Handler{ai: ai, music: musicCmds, historySize: historySize, followUps: followup.New(), log: log}
 }
 
 // OnGuildMessageCreate trata cada mensagem nova num servidor:
@@ -72,7 +74,7 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		b.handleMention(e, botID, botRoles)
 		return
 	}
-	if b.followUps.take(m.ChannelID) {
+	if b.followUps.Take(m.ChannelID) {
 		b.handleFollowUp(e, botID)
 		return
 	}
@@ -130,7 +132,7 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 	// ("coloca essa pra gente ouvir <link>" → tocar_musica).
 	var actions []agent.Action
 	if b.music != nil {
-		actions = catalog()
+		actions = catalog.Actions()
 	}
 	res, err := b.ai.Answer(ctx, agent.Request{
 		History:   history,
@@ -161,8 +163,8 @@ func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content st
 		log.Error("erro ao enviar resposta", "erro", err)
 		return false
 	}
-	b.followUps.grant(m.ChannelID)
-	log.Debug("janela de mensagens seguintes aberta", "restantes", b.followUps.left(m.ChannelID))
+	b.followUps.Grant(m.ChannelID)
+	log.Debug("janela de mensagens seguintes aberta", "restantes", b.followUps.Left(m.ChannelID))
 	return true
 }
 
@@ -173,7 +175,7 @@ func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content st
 // bot estiver no texto, porque aí é provável que a mensagem seja para ele.
 func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID) {
 	m := e.Message
-	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.left(m.ChannelID))
+	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.Left(m.ChannelID))
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("panic ao avaliar mensagem seguinte", "panic", r)
@@ -265,7 +267,7 @@ func isWordRune(r rune) bool {
 // runAction executa a ação do catálogo que a IA escolheu e devolve a
 // resposta para o canal.
 func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, history []agent.Turn, log *slog.Logger) string {
-	action, ok := musicActionFor(res.Action.Name)
+	action, ok := catalog.MusicAction(res.Action.Name)
 	if !ok {
 		return res.Reply
 	}
@@ -277,7 +279,7 @@ func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, hist
 		for _, t := range history {
 			texts = append(texts, t.Content)
 		}
-		arg = trustedLink(res.Action.Args["link"], texts...)
+		arg = catalog.TrustedLink(res.Action.Args["link"], texts...)
 		if arg == "" && res.Action.Args["link"] != "" {
 			log.Warn("IA devolveu um link que não está nas mensagens; ignorado", "link", res.Action.Args["link"])
 		}

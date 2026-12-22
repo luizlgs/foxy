@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"foxy/internal/config"
+	"foxy/internal/discordbot/catalog"
 	"foxy/internal/ollama/agent"
 	"foxy/internal/ollama/client"
 )
@@ -48,7 +49,7 @@ func TestIntegrationCatalogo(t *testing.T) {
 		res, err := ai.Answer(ctx, agent.Request{
 			Question:  agent.Turn{Author: "maria", Content: c.msg},
 			Mentioned: true,
-			Catalog:   catalog(),
+			Catalog:   catalog.Actions(),
 		})
 		cancel()
 		if err != nil {
@@ -59,7 +60,7 @@ func TestIntegrationCatalogo(t *testing.T) {
 		var name, link string
 		if res.Action != nil {
 			name = res.Action.Name
-			link = trustedLink(res.Action.Args["link"], c.msg)
+			link = catalog.TrustedLink(res.Action.Args["link"], c.msg)
 		}
 		t.Logf("(%s) %q → ação=%q link=%q resposta=%q", time.Since(start).Round(time.Millisecond), c.msg, name, link, res.Reply)
 		if name != c.wantName || link != c.wantLink {

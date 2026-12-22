@@ -40,7 +40,9 @@ cmd/foxy/                      ponto de entrada (main)
 internal/config/               configuração (env, token.txt) e leitura das skills
 internal/discordbot/           conexão com o Discord e registro de comandos
 internal/discordbot/commands/  slash commands (hoje nenhum)
-internal/discordbot/mentions/  responde quando marcam o bot (música ou IA) e o catálogo de ações
+internal/discordbot/mentions/  responde quando marcam o bot (música ou IA) e às mensagens seguintes
+internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checagem dos links)
+internal/discordbot/followup/  janela de mensagens lidas depois de uma menção (+4 por menção, até 10)
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
 internal/ollama/agent/         monta a conversa (skills + histórico + catálogo) e limita concorrência
@@ -99,7 +101,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 
 Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem. "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
 
-Para adicionar uma ação ao catálogo, inclua uma entrada em `internal/discordbot/mentions/catalog.go`. A IA decide pela **descrição**, então explique quando usar a ação e dê exemplos de frases.
+Para adicionar uma ação ao catálogo, inclua uma entrada em `internal/discordbot/catalog/catalog.go`. A IA decide pela **descrição**, então explique quando usar a ação e dê exemplos de frases.
 
 Se os downloads começarem a falhar, atualize o yt-dlp (`brew upgrade yt-dlp`). Tocar áudio do YouTube fora do player oficial vai contra os termos de uso do YouTube.
 

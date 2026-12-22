@@ -1,4 +1,4 @@
-package mentions
+package catalog
 
 import (
 	"testing"
@@ -8,7 +8,7 @@ import (
 
 func TestCatalogo(t *testing.T) {
 	seen := map[string]bool{}
-	for _, a := range catalog() {
+	for _, a := range Actions() {
 		if seen[a.Name] {
 			t.Errorf("ação repetida: %s", a.Name)
 		}
@@ -16,11 +16,11 @@ func TestCatalogo(t *testing.T) {
 		if a.Description == "" {
 			t.Errorf("%s sem descrição: a IA decide por ela", a.Name)
 		}
-		if act, ok := musicActionFor(a.Name); !ok || act == music.ActionNone {
+		if act, ok := MusicAction(a.Name); !ok || act == music.ActionNone {
 			t.Errorf("%s não está ligada a um comando de música", a.Name)
 		}
 	}
-	if _, ok := musicActionFor("banir_usuario"); ok {
+	if _, ok := MusicAction("banir_usuario"); ok {
 		t.Error("ação fora do catálogo não deveria existir")
 	}
 }
@@ -40,7 +40,7 @@ func TestTrustedLink(t *testing.T) {
 		{"IA sem link", "", []string{msg}, ""},
 	}
 	for _, c := range cases {
-		if got := trustedLink(c.fromAI, c.texts...); got != c.want {
+		if got := TrustedLink(c.fromAI, c.texts...); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

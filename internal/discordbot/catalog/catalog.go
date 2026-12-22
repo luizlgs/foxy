@@ -1,4 +1,6 @@
-package mentions
+// Package catalog define as ações que a IA pode pedir ao bot (hoje, as de
+// música) e confere os parâmetros que ela devolve.
+package catalog
 
 import (
 	"foxy/internal/discordbot/music"
@@ -49,8 +51,8 @@ var musicCatalog = []catalogEntry{
 	},
 }
 
-// catalog devolve as ações para enviar à IA.
-func catalog() []agent.Action {
+// Actions devolve as ações para enviar à IA.
+func Actions() []agent.Action {
 	out := make([]agent.Action, len(musicCatalog))
 	for i, e := range musicCatalog {
 		out[i] = e.action
@@ -58,8 +60,8 @@ func catalog() []agent.Action {
 	return out
 }
 
-// musicActionFor devolve o comando de música da ação pedida pela IA.
-func musicActionFor(name string) (music.Action, bool) {
+// MusicAction devolve o comando de música da ação pedida pela IA.
+func MusicAction(name string) (music.Action, bool) {
 	for _, e := range musicCatalog {
 		if e.action.Name == name {
 			return e.music, true
@@ -68,10 +70,10 @@ func musicActionFor(name string) (music.Action, bool) {
 	return music.ActionNone, false
 }
 
-// trustedLink confere se o link que a IA devolveu aparece de verdade nas
+// TrustedLink confere se o link que a IA devolveu aparece de verdade nas
 // mensagens: a IA nunca pode inventar um link para o bot baixar. Devolve o
 // link encontrado nas mensagens (não o texto da IA), ou "" se não bater.
-func trustedLink(fromAI string, texts ...string) string {
+func TrustedLink(fromAI string, texts ...string) string {
 	want, err := music.NormalizeURL(fromAI)
 	if err != nil {
 		return ""
