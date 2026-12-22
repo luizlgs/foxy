@@ -23,7 +23,7 @@ func integrationAssistant(t *testing.T) *Assistant {
 	if model == "" {
 		model = "gemma4:12b"
 	}
-	skills, err := config.LoadSkills("../../skills")
+	skills, err := config.LoadSkills("../../../skills")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	start := time.Now()
-	got, err := a.Answer(ctx, history, q, nil)
+	got, err := a.Answer(ctx, Request{History: history, Question: q, Mentioned: true})
 	if err != nil {
 		t.Fatal(err)
 	}

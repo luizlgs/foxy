@@ -72,4 +72,7 @@ func TestChatEnviaFormat(t *testing.T) {
 	if f, ok := got["format"].(map[string]any); !ok || f["type"] != "object" {
 		t.Errorf("format enviado = %v", got["format"])
 	}
+	if o, ok := got["options"].(map[string]any); !ok || o["num_predict"] != float64(maxTokens) {
+		t.Errorf("options enviado = %v, esperava num_predict=%d", got["options"], maxTokens)
+	}
 }

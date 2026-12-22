@@ -14,6 +14,7 @@
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot. Fora isso, fica quieto.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
 - Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 10) e mostra "digitando…" enquanto pensa.
+- Continua atento à conversa: depois de responder a uma menção, lê as **próximas 4 mensagens** do canal mesmo sem ser marcado, e responde (só com texto, sem ações) as que forem para ele. Cada menção soma mais 4, até 10. A IA decide pelo campo `worthResponse`, que é sempre `true` quando ele é marcado.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
 

@@ -44,12 +44,11 @@ func New(c Chatter, skillsPrompt string, maxConcurrent int) *Assistant {
 	return &Assistant{llm: c, skillsPrompt: skillsPrompt, slots: make(chan struct{}, maxConcurrent)}
 }
 
-// Answer responde a question considerando o histórico (do mais antigo ao
-// mais recente). A resposta já cabe numa mensagem do Discord.
-//
-// Com catalog, o modelo também diz se a mensagem pede uma das ações
-// (Result.Action); sem catálogo, só conversa.
-func (a *Assistant) Answer(ctx context.Context, history []Turn, question Turn, catalog []Action) (Result, error) {
+// Answer pede ao modelo a resposta para req.Question, considerando o
+// histórico. A resposta vem sempre em JSON (structured outputs): se o bot
+// deve responder (WorthResponse), o texto e, se a mensagem marcou o bot e
+// houver catálogo, a ação pedida. O texto já cabe numa mensagem do Discord.
+func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
 	// Espera um slot livre, respeitando o timeout do ctx.
 	select {
 	case a.slots <- struct{}{}:
@@ -58,40 +57,31 @@ func (a *Assistant) Answer(ctx context.Context, history []Turn, question Turn, c
 		return Result{}, ctx.Err()
 	}
 
-	var format any
-	if len(catalog) > 0 {
-		format = catalogSchema(catalog)
-	}
-	raw, err := a.llm.Chat(ctx, a.buildMessages(history, question, catalog), format)
+	raw, err := a.llm.Chat(ctx, a.buildMessages(req), responseSchema(req))
 	if err != nil {
 		return Result{}, err
 	}
-
-	res := Result{Reply: strings.TrimSpace(raw)}
-	if len(catalog) > 0 {
-		if res, err = parseActionResponse(raw, catalog); err != nil {
-			return Result{}, err
-		}
+	res, err := parseResponse(raw, req)
+	if err != nil {
+		return Result{}, err
 	}
-	if res.Reply == "" && res.Action == nil {
+	if res.WorthResponse && res.Reply == "" && res.Action == nil {
 		return Result{}, errors.New("modelo devolveu resposta vazia")
 	}
 	res.Reply = Truncate(res.Reply, MaxMessageLen)
 	return res, nil
 }
 
-func (a *Assistant) buildMessages(history []Turn, question Turn, catalog []Action) []client.Message {
-	msgs := make([]client.Message, 0, len(history)+3)
+func (a *Assistant) buildMessages(req Request) []client.Message {
+	msgs := make([]client.Message, 0, len(req.History)+3)
 	if a.skillsPrompt != "" {
 		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: a.skillsPrompt})
 	}
-	if len(catalog) > 0 {
-		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: catalogPrompt(catalog)})
-	}
-	for _, t := range history {
+	msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: responsePrompt(req)})
+	for _, t := range req.History {
 		msgs = append(msgs, toMessage(t))
 	}
-	return append(msgs, toMessage(question))
+	return append(msgs, toMessage(req.Question))
 }
 
 func toMessage(t Turn) client.Message {

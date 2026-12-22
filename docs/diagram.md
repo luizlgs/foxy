@@ -4,9 +4,14 @@ O caminho de uma mensagem que marca o bot, do Discord até a resposta.
 
 ```mermaid
 flowchart TD
-    U(["Usuário marca o bot<br/>@Foxy ou o cargo do bot"]) --> GW["Discord · Gateway<br/>evento MESSAGE_CREATE"]
-    GW --> MEN["discordbot/mentions"]
-    MEN --> FAST{"Formato exato?<br/>toca + link · pula · para · fila"}
+    U(["Mensagem num canal"]) --> GW["Discord · Gateway<br/>evento MESSAGE_CREATE"]
+    GW --> MEN{"discordbot/mentions<br/>marca o bot?<br/>@Foxy ou o cargo"}
+    MEN -- "sim" --> FAST{"Formato exato?<br/>toca + link · pula · para · fila"}
+    MEN -- "não" --> JAN{"Janela aberta no canal?<br/>até 4 mensagens após<br/>cada resposta, máx. 10"}
+    JAN -- "não" --> IGN["Ignora"]
+    JAN -- "sim, consome 1" --> SEG["ollama/agent sem catálogo<br/>a mensagem é para o bot?"]
+    SEG -- "worthResponse false" --> IGN
+    SEG -- "worthResponse true" --> TXT
 
     FAST -- "não" --> HIST["Discord · API REST<br/>histórico do canal + digitando…"]
     HIST --> AG["ollama/agent<br/>monta: skills + catálogo + histórico + mensagem"]
@@ -32,8 +37,11 @@ flowchart TD
     PEDE --> OUT
     ST --> OUT
     OUT["Discord · API REST<br/>responde à mensagem"]
+    OUT -. "se foi menção: abre +4 na janela" .-> JAN
 ```
 
-Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e devolve um JSON com a ação pedida (ou `null`) e o texto da resposta.
+Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e devolve um JSON com o texto da resposta, o `worthResponse` e a ação pedida (ou `null`).
+
+Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 4 mensagens mesmo sem ser marcado (cada menção soma mais 4, até 10). Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele. Se for, ele responde só com texto: nessas mensagens o catálogo de ações não é enviado.
 
 [← Voltar para o README](../README.md)

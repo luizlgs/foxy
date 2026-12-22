@@ -32,22 +32,30 @@ const (
 	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
 )
 
-// Handler responde às menções ao bot.
+// Handler responde às menções ao bot e às mensagens logo depois delas.
 type Handler struct {
 	ai    *agent.Assistant
 	music *music.Commands
 	// historySize é quantas mensagens anteriores do canal vão como contexto.
 	historySize int
-	log         *slog.Logger
+	// followUps conta as próximas mensagens (sem menção) que o bot lê depois
+	// de responder a uma menção.
+	followUps *followUps
+	log       *slog.Logger
 }
 
 // New cria o handler. music pode ser nil (sem comandos de música).
 func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
-	return &Handler{ai: ai, music: musicCmds, historySize: historySize, log: log}
+	return &Handler{ai: ai, music: musicCmds, historySize: historySize, followUps: newFollowUps(), log: log}
 }
 
-// OnGuildMessageCreate trata cada mensagem nova num servidor: se marcar o
-// bot, executa um comando de música ou responde com a IA.
+// OnGuildMessageCreate trata cada mensagem nova num servidor:
+//
+//   - se marcar o bot, executa um comando de música ou responde com a IA, e
+//     abre uma janela para as próximas mensagens do canal;
+//   - se não marcar mas estiver nessa janela, a IA decide se a mensagem é
+//     para o bot (worthResponse) e, se for, responde só com texto;
+//   - senão, ignora.
 func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	m := e.Message
 	// Ignora bots (inclusive o próprio, evitando loops) e webhooks.
@@ -58,14 +66,24 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	botRoles := botRoleMentions(m, botID, func(roleID snowflake.ID) (discord.Role, bool) {
 		return e.Client().Caches.Role(e.GuildID, roleID)
 	})
-	if !mentionsUser(m, botID) && len(botRoles) == 0 {
-		b.log.Debug("mensagem ignorada: não marca o bot",
-			"canal", m.ChannelID, "usuario", m.Author.Username,
-			"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
-			"tamanho_texto", len(m.Content))
+	if mentionsUser(m, botID) || len(botRoles) > 0 {
+		b.handleMention(e, botID, botRoles)
 		return
 	}
+	if b.followUps.take(m.ChannelID) {
+		b.handleFollowUp(e, botID)
+		return
+	}
+	b.log.Debug("mensagem ignorada: não marca o bot",
+		"canal", m.ChannelID, "usuario", m.Author.Username,
+		"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
+		"tamanho_texto", len(m.Content))
+}
 
+// handleMention responde a uma mensagem que marcou o bot. Depois de
+// responder, abre a janela de mensagens seguintes do canal.
+func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID, botRoles []discord.Role) {
+	m := e.Message
 	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username)
 	log.Debug("menção recebida", "via_cargo", len(botRoles) > 0, "tamanho_texto", len(m.Content))
 	defer func() {
@@ -81,9 +99,7 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	// Se chegou vazio, não há pergunta para a IA.
 	if strings.TrimSpace(m.Content) == "" {
 		log.Warn("menção chegou sem texto: a intent Message Content está ativada no Developer Portal?", "via_cargo", len(botRoles) > 0)
-		if err := sendReply(client, m, noContentReply, log); err != nil {
-			log.Error("erro ao enviar resposta", "erro", err)
-		}
+		b.replyToMention(client, m, noContentReply, log)
 		return
 	}
 
@@ -93,9 +109,7 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		stopTyping := keepTyping(client, m.ChannelID) // baixar a música leva alguns segundos
 		reply := b.music.Handle(e, authorName(m), action, arg)
 		stopTyping()
-		if err := sendReply(client, m, reply, log); err != nil {
-			log.Error("erro ao enviar resposta", "erro", err)
-		}
+		b.replyToMention(client, m, reply, log)
 		return
 	}
 
@@ -116,7 +130,12 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	if b.music != nil {
 		actions = catalog()
 	}
-	res, err := b.ai.Answer(ctx, history, question, actions)
+	res, err := b.ai.Answer(ctx, agent.Request{
+		History:   history,
+		Question:  question,
+		Mentioned: true,
+		Catalog:   actions,
+	})
 	answer := res.Reply
 	switch {
 	case err != nil:
@@ -127,11 +146,65 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	}
 	stopTyping()
 
-	if err := sendReply(client, m, answer, log); err != nil {
+	if b.replyToMention(client, m, answer, log) {
+		log.Info("respondeu menção", "historico", len(history), "duracao", time.Since(start).Round(time.Millisecond))
+	}
+}
+
+// replyToMention responde à menção e, se deu certo, abre a janela de
+// mensagens seguintes do canal (+4, até 10). Uma mensagem com várias menções
+// ao bot passa por aqui uma vez só, então soma uma vez.
+func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content string, log *slog.Logger) bool {
+	if err := sendReply(client, m, content, log); err != nil {
+		log.Error("erro ao enviar resposta", "erro", err)
+		return false
+	}
+	b.followUps.grant(m.ChannelID)
+	log.Debug("janela de mensagens seguintes aberta", "restantes", b.followUps.left(m.ChannelID))
+	return true
+}
+
+// handleFollowUp trata uma mensagem sem menção dentro da janela aberta por
+// uma menção. A IA decide se ela é para o bot (worthResponse); se for, ele
+// responde só com texto (nada de ações, como tocar música). Sem "digitando…"
+// e sem mensagem de erro: na dúvida, o bot fica quieto.
+func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID) {
+	m := e.Message
+	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.left(m.ChannelID))
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error("panic ao avaliar mensagem seguinte", "panic", r)
+		}
+	}()
+	if strings.TrimSpace(m.Content) == "" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), mentionTimeout)
+	defer cancel()
+
+	start := time.Now()
+	client := e.Client().Rest
+	history := b.channelHistory(client, m, botID, log)
+	res, err := b.ai.Answer(ctx, agent.Request{
+		History:   history,
+		Question:  toTurn(m, botID),
+		Mentioned: false, // sem catálogo: aqui o bot só responde com texto
+	})
+	if err != nil {
+		log.Warn("erro ao avaliar mensagem seguinte", "erro", err)
+		return
+	}
+	if !res.WorthResponse {
+		log.Debug("mensagem seguinte não é para o bot", "duracao", time.Since(start).Round(time.Millisecond))
+		return
+	}
+
+	if err := sendReply(client, m, res.Reply, log); err != nil {
 		log.Error("erro ao enviar resposta", "erro", err)
 		return
 	}
-	log.Info("respondeu menção", "historico", len(history), "duracao", time.Since(start).Round(time.Millisecond))
+	log.Info("respondeu mensagem seguinte (sem menção)", "duracao", time.Since(start).Round(time.Millisecond))
 }
 
 // runAction executa a ação do catálogo que a IA escolheu e devolve a

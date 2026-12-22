@@ -57,8 +57,18 @@ type chatRequest struct {
 	KeepAlive string    `json:"keep_alive"`
 	// Format é um JSON Schema: força a resposta do modelo a seguir esse
 	// formato (structured outputs). Omitido = texto livre.
-	Format any `json:"format,omitempty"`
+	Format  any          `json:"format,omitempty"`
+	Options *chatOptions `json:"options,omitempty"`
 }
+
+type chatOptions struct {
+	NumPredict int `json:"num_predict"`
+}
+
+// maxTokens limita o tamanho de cada resposta do modelo. Uma mensagem do
+// Discord (2000 caracteres) cabe com folga; o limite evita que o modelo
+// gere texto sem fim e trave a chamada.
+const maxTokens = 1024
 
 type chatResponse struct {
 	Message Message `json:"message"`
@@ -75,6 +85,7 @@ func (c *Client) Chat(ctx context.Context, msgs []Message, format any) (string, 
 		Stream:   false,
 		Think:    c.think,
 		Format:   format,
+		Options:  &chatOptions{NumPredict: maxTokens},
 		// Mantém o modelo carregado entre conversas para não esperar o
 		// carregamento a cada mensagem.
 		KeepAlive: "30m",
