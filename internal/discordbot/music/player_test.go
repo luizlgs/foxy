@@ -317,7 +317,7 @@ func TestCheckConnection(t *testing.T) {
 	h := newHarness(t, time.Minute)
 	a, b := track(t, "a"), track(t, "b")
 	h.m.Enqueue(guild, channel, a)
-	h.waitStart(t)
+	playing := h.waitStart(t)
 	h.m.Enqueue(guild, channel, b)
 
 	// Com a conexão viva, nada muda (ex.: aviso atrasado de uma conexão antiga).
@@ -326,13 +326,40 @@ func TestCheckConnection(t *testing.T) {
 		t.Fatalf("conexão viva não deveria ser afetada: %v %v", cur, q)
 	}
 
+	select {
+	case <-playing.Done():
+		t.Fatal("com a conexão viva, a música não deveria ser interrompida")
+	default:
+	}
+
+	// Removeram o bot da call.
 	h.conn(0).kill()
 	h.m.CheckConnection(guild)
+
+	select {
+	case <-playing.Done(): // o stream da música atual foi fechado
+	case <-time.After(2 * time.Second):
+		t.Fatal("o stream da música atual deveria ser fechado")
+	}
 	waitFor(t, "descartar o player", func() bool { c, _ := h.m.Queue(guild); return c == nil })
 	waitFor(t, "apagar os arquivos", func() bool { return !fileExists(a.Path) && !fileExists(b.Path) })
 	if h.conn(0).isClosed() {
 		t.Error("não deveria fechar de novo uma conexão que a disgo já fechou")
 	}
+	select {
+	case s := <-h.started:
+		t.Fatalf("nada deveria tocar sozinho depois de removido (tocou %s)", s.path)
+	case <-time.After(100 * time.Millisecond):
+	}
 
 	h.m.CheckConnection(guild) // sem player: não faz nada
+
+	// Só a próxima menção inicia de novo, entrando no canal.
+	if pos, err := h.m.Enqueue(guild, channel, track(t, "c")); err != nil || pos != 0 {
+		t.Fatalf("próximo pedido: pos=%d err=%v", pos, err)
+	}
+	h.waitStart(t)
+	if h.connCount() != 2 {
+		t.Errorf("conexões = %d, esperava uma nova", h.connCount())
+	}
 }
