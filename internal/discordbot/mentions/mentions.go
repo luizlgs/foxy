@@ -1,4 +1,6 @@
-package discordbot
+// Package mentions trata as mensagens que marcam o bot (@Foxy): comandos de
+// música ou conversa com a IA.
+package mentions
 
 import (
 	"context"
@@ -9,11 +11,13 @@ import (
 	"sync"
 	"time"
 
+	dbot "github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
+	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
 )
 
@@ -27,8 +31,23 @@ const (
 	noContentReply = "Não consegui ler sua mensagem 😕 Me marca escolhendo o **usuário** Foxy na lista do @ (não o cargo)."
 )
 
-// onGuildMessageCreate responde com a IA às mensagens que marcam o bot (@Foxy).
-func (b *Bot) onGuildMessageCreate(e *events.GuildMessageCreate) {
+// Handler responde às menções ao bot.
+type Handler struct {
+	ai    *agent.Assistant
+	music *music.Commands
+	// historySize é quantas mensagens anteriores do canal vão como contexto.
+	historySize int
+	log         *slog.Logger
+}
+
+// New cria o handler. music pode ser nil (sem comandos de música).
+func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
+	return &Handler{ai: ai, music: musicCmds, historySize: historySize, log: log}
+}
+
+// OnGuildMessageCreate trata cada mensagem nova num servidor: se marcar o
+// bot, executa um comando de música ou responde com a IA.
+func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	m := e.Message
 	// Ignora bots (inclusive o próprio, evitando loops) e webhooks.
 	if m.Author.Bot || m.WebhookID != nil {
@@ -61,6 +80,17 @@ func (b *Bot) onGuildMessageCreate(e *events.GuildMessageCreate) {
 	if strings.TrimSpace(m.Content) == "" {
 		log.Warn("menção chegou sem texto (cargo do bot não liberou o conteúdo?)", "via_cargo", len(botRoles) > 0)
 		if err := sendReply(client, m, noContentReply, log); err != nil {
+			log.Error("erro ao enviar resposta", "erro", err)
+		}
+		return
+	}
+
+	// Comandos de música (@Foxy toca <link>, pula, para, fila) vêm antes da IA.
+	if action, arg := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
+		stopTyping := keepTyping(client, m.ChannelID) // baixar a música leva alguns segundos
+		reply := b.music.Handle(e, authorName(m), action, arg)
+		stopTyping()
+		if err := sendReply(client, m, reply, log); err != nil {
 			log.Error("erro ao enviar resposta", "erro", err)
 		}
 		return
@@ -117,7 +147,7 @@ func sendReply(client rest.Rest, m discord.Message, content string, log *slog.Lo
 // mais recente. Sem a intent Message Content o Discord devolve texto vazio
 // nas mensagens que não envolvem o bot; essas são ignoradas, então o
 // contexto fica sendo só a conversa com o bot.
-func (b *Bot) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []agent.Turn {
+func (b *Handler) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []agent.Turn {
 	if b.historySize == 0 {
 		return nil
 	}
@@ -221,4 +251,13 @@ func keepTyping(client rest.Rest, channelID snowflake.ID) (stop func()) {
 	}()
 	var once sync.Once
 	return func() { once.Do(func() { close(done) }) }
+}
+
+// selfID devolve o ID do usuário do bot. Vem do cache (preenchido no Ready);
+// antes disso, usa o ID tirado do token, que para bots é o mesmo.
+func selfID(c *dbot.Client) snowflake.ID {
+	if id := c.ID(); id != 0 {
+		return id
+	}
+	return c.ApplicationID
 }

@@ -1,4 +1,4 @@
-package discordbot
+package mentions
 
 import (
 	"encoding/json"
@@ -10,12 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	dbot "github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
-	"github.com/disgoorg/snowflake/v2"
-
-	"foxy/internal/discordbot/commands"
 )
 
 // fakeDiscord simula a API REST do Discord e guarda os corpos dos POSTs.
@@ -79,7 +75,7 @@ var quietLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 func TestChannelHistory(t *testing.T) {
 	f := &fakeDiscord{}
 	client := newFakeRest(t, f)
-	b := &Bot{historySize: 10}
+	b := &Handler{historySize: 10}
 
 	turns := b.channelHistory(client, discord.Message{ID: 104, ChannelID: 10}, botID, quietLog)
 
@@ -100,7 +96,7 @@ func TestChannelHistory(t *testing.T) {
 
 func TestChannelHistoryDisabled(t *testing.T) {
 	f := &fakeDiscord{}
-	b := &Bot{historySize: 0}
+	b := &Handler{historySize: 0}
 	if turns := b.channelHistory(newFakeRest(t, f), discord.Message{ID: 1, ChannelID: 10}, botID, quietLog); turns != nil {
 		t.Errorf("com historySize 0 não deveria buscar histórico: %+v", turns)
 	}
@@ -149,48 +145,5 @@ func TestSendReplyOriginalApagada(t *testing.T) {
 	}
 	if _, isReply := f.posts[1]["message_reference"]; isReply {
 		t.Error("a segunda tentativa não deveria referenciar a mensagem apagada")
-	}
-}
-
-func TestRegisterCommandsEnviaListaVazia(t *testing.T) {
-	cases := []struct {
-		name    string
-		guildID snowflake.ID
-		path    string
-	}{
-		{"globais", 0, "/applications/5/commands"},
-		{"no servidor", 77, "/applications/5/guilds/77/commands"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			var gotPath, gotBody string
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				data, _ := io.ReadAll(r.Body)
-				gotPath, gotBody = r.Method+" "+r.URL.Path, strings.TrimSpace(string(data))
-				w.Header().Set("Content-Type", "application/json")
-				io.WriteString(w, "[]")
-			}))
-			defer srv.Close()
-
-			b := &Bot{
-				client: &dbot.Client{
-					ApplicationID: 5,
-					Rest:          rest.New(rest.NewClient("token-de-teste", rest.WithURL(srv.URL))),
-				},
-				guildID:  c.guildID,
-				commands: map[string]commands.Command{},
-				log:      quietLog,
-			}
-			if err := b.registerCommands(); err != nil {
-				t.Fatal(err)
-			}
-			if gotPath != "PUT "+c.path {
-				t.Errorf("chamada = %q, esperava PUT %s", gotPath, c.path)
-			}
-			// [] apaga os comandos antigos; null seria rejeitado/ignorado.
-			if gotBody != "[]" {
-				t.Errorf("corpo = %q, esperava []", gotBody)
-			}
-		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,10 @@ type Config struct {
 	// HistorySize é quantas mensagens anteriores do canal vão como contexto
 	// (BOT_HISTORY, padrão 10; 0 desliga).
 	HistorySize int
+
+	// MusicDir é onde as músicas baixadas ficam enquanto tocam (MUSIC_DIR,
+	// padrão: uma pasta "foxy-musicas" na pasta temporária do sistema).
+	MusicDir string
 
 	// Skills são os .md da pasta BOT_SKILLS_DIR (padrão "skills"), incluindo
 	// a personalidade. Juntas viram o prompt de sistema do modelo.
@@ -87,6 +92,7 @@ func Load() (Config, error) {
 		OllamaThink: think,
 		HistorySize: history,
 		Skills:      skills,
+		MusicDir:    envOr("MUSIC_DIR", filepath.Join(os.TempDir(), "foxy-musicas")),
 	}, nil
 }
 

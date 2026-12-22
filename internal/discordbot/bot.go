@@ -13,10 +13,14 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
+	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/snowflake/v2"
+	"github.com/thomas-vilte/dave-go/session"
 
 	"foxy/internal/config"
 	"foxy/internal/discordbot/commands"
+	"foxy/internal/discordbot/mentions"
+	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
 )
 
@@ -25,20 +29,16 @@ type Bot struct {
 	client   *dbot.Client
 	guildID  snowflake.ID // 0 = comandos globais
 	commands map[string]commands.Command
-	ai       *agent.Assistant
-	// historySize é quantas mensagens anteriores do canal vão como contexto.
-	historySize int
-	log         *slog.Logger
+	music    *music.Manager
+	log      *slog.Logger
 }
 
 // New cria o bot, mas ainda não conecta.
 func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *slog.Logger) (*Bot, error) {
 	b := &Bot{
-		guildID:     cfg.GuildID,
-		commands:    make(map[string]commands.Command, len(cmds)),
-		ai:          ai,
-		historySize: cfg.HistorySize,
-		log:         log,
+		guildID:  cfg.GuildID,
+		commands: make(map[string]commands.Command, len(cmds)),
+		log:      log,
 	}
 	for _, c := range cmds {
 		b.commands[c.Create.CommandName()] = c
@@ -51,6 +51,8 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 		dbot.WithGatewayConfigOpts(gateway.WithIntents(
 			gateway.IntentGuilds,
 			gateway.IntentGuildMessages,
+			// Para saber em qual canal de voz está quem pediu uma música.
+			gateway.IntentGuildVoiceStates,
 		)),
 		// Cada evento roda na sua própria goroutine: uma menção esperando a IA
 		// não trava as outras.
@@ -58,15 +60,38 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 		// Guarda os cargos dos servidores: o Discord cria um cargo com o nome
 		// do bot, e quem escolhe esse cargo no autocomplete do @ marca o cargo
 		// em vez do usuário. Precisamos dos cargos para reconhecer esse caso.
-		dbot.WithCacheConfigOpts(cache.WithCaches(cache.FlagRoles)),
+		dbot.WithCacheConfigOpts(cache.WithCaches(cache.FlagRoles, cache.FlagVoiceStates)),
+		// Voz com criptografia de ponta a ponta (DAVE), obrigatória no Discord
+		// desde março de 2026. dave-go é uma implementação em Go puro.
+		dbot.WithVoiceManagerConfigOpts(
+			voice.WithDaveSessionCreateFunc(session.CreateFunc()),
+			voice.WithDaveSessionLogger(log),
+		),
 		dbot.WithEventListenerFunc(b.onReady),
-		dbot.WithEventListenerFunc(b.onGuildMessageCreate),
 		dbot.WithEventListenerFunc(b.onCommand),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("criando cliente do Discord: %w", err)
 	}
 	b.client = client
+
+	// Música: precisa do VoiceManager, que só existe depois de criar o cliente.
+	musicLog := log.With("modulo", "musica")
+	b.music = music.NewManager(
+		func(guildID snowflake.ID) music.VoiceConn { return client.VoiceManager.CreateConn(guildID) },
+		music.FFmpegStream,
+		music.DefaultIdleTimeout,
+		musicLog,
+	)
+	downloader := music.Downloader{Dir: cfg.MusicDir, MaxFileSize: "100M"}
+	downloader.CleanLeftovers()
+
+	// Menções (@Foxy): comandos de música ou conversa com a IA. Registrado
+	// antes de conectar, então não perde nenhum evento.
+	mentionHandler := mentions.New(ai,
+		&music.Commands{Manager: b.music, Downloader: downloader, Log: musicLog},
+		cfg.HistorySize, log)
+	client.AddEventListeners(dbot.NewListenerFunc(mentionHandler.OnGuildMessageCreate))
 	return b, nil
 }
 
@@ -81,8 +106,9 @@ func (b *Bot) Start(ctx context.Context) error {
 	return nil
 }
 
-// Close desconecta do Discord.
+// Close para as músicas e desconecta do Discord.
 func (b *Bot) Close(ctx context.Context) {
+	b.music.Close()
 	b.client.Close(ctx)
 }
 
@@ -152,13 +178,4 @@ func (b *Bot) replyError(e *events.ApplicationCommandInteractionCreate) {
 	if err := commands.FollowUp(e, msg); err != nil {
 		b.log.Error("não consegui avisar o usuário do erro", "erro", err)
 	}
-}
-
-// selfID devolve o ID do usuário do bot. Vem do cache (preenchido no Ready);
-// antes disso, usa o ID tirado do token, que para bots é o mesmo.
-func selfID(c *dbot.Client) snowflake.ID {
-	if id := c.ID(); id != 0 {
-		return id
-	}
-	return c.ApplicationID
 }
