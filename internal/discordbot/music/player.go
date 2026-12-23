@@ -233,8 +233,8 @@ type guildPlayer struct {
 	// (nem deve) fechar de novo ao encerrar.
 	connLost bool
 
-	wake   chan struct{} // avisa run que chegou música ou pediram para parar
-	exited chan struct{} // fecha quando run termina
+	wake   chan struct{}
+	exited chan struct{}
 }
 
 // enqueue devolve false se o player já está encerrando.
@@ -247,7 +247,7 @@ func (p *guildPlayer) enqueue(t Track) (int, bool) {
 	p.queue = append(p.queue, t)
 	pos := len(p.queue)
 	if p.current == nil {
-		pos-- // nada tocando: a primeira da fila toca já
+		pos--
 	}
 	p.signal()
 	return pos, true
@@ -266,7 +266,7 @@ func (p *guildPlayer) skip() (Track, error) {
 		return Track{}, ErrNotPlaying
 	}
 	skipped := *p.current
-	p.stream.Close() // run percebe pelo Done e vai para a próxima
+	p.stream.Close()
 	return skipped, nil
 }
 
@@ -381,7 +381,7 @@ func (p *guildPlayer) play(t Track) {
 	}
 
 	p.mu.Lock()
-	if p.stopping { // pararam enquanto o ffmpeg abria
+	if p.stopping {
 		p.mu.Unlock()
 		stream.Close()
 		return

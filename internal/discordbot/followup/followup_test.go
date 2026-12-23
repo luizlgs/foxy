@@ -31,11 +31,11 @@ func TestJanelaDeQuatroMensagens(t *testing.T) {
 func TestMencoesSomamAteODez(t *testing.T) {
 	f := New()
 	f.Grant(canal)
-	f.Grant(canal) // 8
+	f.Grant(canal)
 	if got := f.Left(canal); got != 8 {
 		t.Errorf("duas menções: %d, esperava 8", got)
 	}
-	f.Grant(canal) // 12 → teto 10
+	f.Grant(canal)
 	if got := f.Left(canal); got != 10 {
 		t.Errorf("três menções: %d, esperava o teto de 10", got)
 	}
@@ -49,7 +49,7 @@ func TestMencaoNoMeioDaJanelaSoma(t *testing.T) {
 	f := New()
 	f.Grant(canal)
 	f.Take(canal)
-	f.Take(canal) // sobram 2
+	f.Take(canal)
 	f.Grant(canal)
 	if got := f.Left(canal); got != 6 {
 		t.Errorf("2 restantes + nova menção: %d, esperava 6", got)
@@ -70,7 +70,7 @@ func TestJanelaPorCanal(t *testing.T) {
 func TestJanelaConcorrente(t *testing.T) {
 	f := New()
 	f.Grant(canal)
-	f.Grant(canal) // 8
+	f.Grant(canal)
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex

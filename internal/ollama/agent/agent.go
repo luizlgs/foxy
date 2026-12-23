@@ -22,8 +22,8 @@ type Chatter interface {
 
 // Turn é uma mensagem da conversa no canal.
 type Turn struct {
-	Author  string // nome de quem escreveu
-	FromBot bool   // true se foi o próprio bot
+	Author  string
+	FromBot bool
 	Content string
 }
 

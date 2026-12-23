@@ -27,7 +27,7 @@ import (
 // Bot é o bot conectado ao Discord.
 type Bot struct {
 	client   *dbot.Client
-	guildID  snowflake.ID // 0 = comandos globais
+	guildID  snowflake.ID
 	commands map[string]commands.Command
 	music    *music.Manager
 	log      *slog.Logger

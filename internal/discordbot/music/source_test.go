@@ -23,7 +23,7 @@ func TestNormalizeURL(t *testing.T) {
 
 	bad := []string{
 		"",
-		"youtube.com/watch?v=abc", // sem esquema
+		"youtube.com/watch?v=abc",
 		"ftp://youtube.com/watch?v=abc",
 		"https://youtube.com.evil.com/watch?v=abc",
 		"https://example.com/musica.mp3",

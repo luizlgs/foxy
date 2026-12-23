@@ -38,7 +38,7 @@ func run(log *slog.Logger) error {
 	ai := agent.New(
 		client.New(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink),
 		cfg.Skills.Prompt,
-		1, // uma chamada ao modelo por vez: o Ollama local atende melhor assim
+		1,
 	)
 	log.Info("IA configurada", "url", cfg.OllamaURL, "modelo", cfg.OllamaModel, "think", cfg.OllamaThink,
 		"skills", cfg.Skills.Names)

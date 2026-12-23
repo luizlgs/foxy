@@ -56,7 +56,7 @@ func newFFmpegStream(bin, path string) (*ffmpegStream, error) {
 	cmd := exec.CommandContext(ctx, bin,
 		"-hide_banner", "-loglevel", "error",
 		"-i", path,
-		"-vn", // ignora vídeo, se houver
+		"-vn",
 		// O formato que o Discord espera: Opus, 48 kHz, estéreo, quadros de 20 ms.
 		"-c:a", "libopus",
 		"-b:a", "128k",
@@ -117,7 +117,7 @@ func (s *ffmpegStream) wait() error {
 }
 
 func (s *ffmpegStream) Close() {
-	s.cancel() // mata o ffmpeg, se ainda estiver rodando
+	s.cancel()
 	s.finish(nil)
 }
 

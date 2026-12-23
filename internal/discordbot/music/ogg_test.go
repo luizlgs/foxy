@@ -12,9 +12,9 @@ import (
 func oggPage(segments []byte, data []byte) []byte {
 	var b bytes.Buffer
 	b.WriteString("OggS")
-	b.WriteByte(0)                 // versão
-	b.WriteByte(0)                 // flags
-	b.Write(make([]byte, 8+4+4+4)) // granule, serial, seq, crc
+	b.WriteByte(0)
+	b.WriteByte(0)
+	b.Write(make([]byte, 8+4+4+4))
 	b.WriteByte(byte(len(segments)))
 	b.Write(segments)
 	b.Write(data)
@@ -50,7 +50,7 @@ func TestOggReader(t *testing.T) {
 	head := []byte("OpusHead\x01\x02")
 	tags := []byte("OpusTags....")
 	small := bytes.Repeat([]byte{1}, 100)
-	big := bytes.Repeat([]byte{2}, 600) // 600 = 255 + 255 + 90: três segmentos
+	big := bytes.Repeat([]byte{2}, 600)
 
 	var stream bytes.Buffer
 	stream.Write(oggPage(lacing(len(head)), head))
@@ -87,7 +87,7 @@ func TestOggReaderInvalido(t *testing.T) {
 		t.Errorf("esperava erro de assinatura, veio %v", err)
 	}
 
-	truncada := oggPage([]byte{10}, []byte("abc")) // diz 10 bytes, tem 3
+	truncada := oggPage([]byte{10}, []byte("abc"))
 	r = newOggReader(bytes.NewReader(truncada))
 	if _, err := r.NextPacket(); err == nil || errors.Is(err, io.EOF) {
 		t.Errorf("esperava erro de página incompleta, veio %v", err)

@@ -20,8 +20,8 @@ import (
 // com menos de 255 bytes e pode continuar na página seguinte.
 type oggReader struct {
 	r       *bufio.Reader
-	pending [][]byte // pacotes já montados, ainda não entregues
-	partial []byte   // pacote que continua na próxima página
+	pending [][]byte
+	partial []byte
 }
 
 func newOggReader(r io.Reader) *oggReader {
@@ -58,7 +58,7 @@ func (o *oggReader) readPage() error {
 		if errors.Is(err, io.ErrUnexpectedEOF) {
 			return fmt.Errorf("página ogg incompleta: %w", err)
 		}
-		return err // io.EOF: fim normal do stream
+		return err
 	}
 	if !bytes.Equal(header[:4], oggMagic) {
 		return errors.New("stream ogg inválido: assinatura OggS não encontrada")

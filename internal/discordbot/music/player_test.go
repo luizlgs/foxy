@@ -97,7 +97,7 @@ type harness struct {
 	mu      sync.Mutex
 	conns   []*fakeConn
 	openErr error
-	started chan *fakeStream // cada música que começa a tocar
+	started chan *fakeStream
 }
 
 func newHarness(t *testing.T, idle time.Duration) *harness {
@@ -197,7 +197,7 @@ func TestFilaTocaEmOrdem(t *testing.T) {
 		t.Errorf("fila = %v %v", cur, queue)
 	}
 
-	first.finish() // a música acaba sozinha
+	first.finish()
 	second := h.waitStart(t)
 	if second.path != b.Path {
 		t.Fatalf("tocando %s, esperava b", second.path)
@@ -337,7 +337,7 @@ func TestCheckConnection(t *testing.T) {
 	h.m.CheckConnection(guild)
 
 	select {
-	case <-playing.Done(): // o stream da música atual foi fechado
+	case <-playing.Done():
 	case <-time.After(2 * time.Second):
 		t.Fatal("o stream da música atual deveria ser fechado")
 	}
@@ -352,7 +352,7 @@ func TestCheckConnection(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	h.m.CheckConnection(guild) // sem player: não faz nada
+	h.m.CheckConnection(guild)
 
 	// Só a próxima menção inicia de novo, entrando no canal.
 	if pos, err := h.m.Enqueue(guild, channel, track(t, "c")); err != nil || pos != 0 {

@@ -39,7 +39,7 @@ func TestFFmpegStream(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(f) == 0 || len(f) > 1275 { // 1275 = maior quadro Opus possível
+		if len(f) == 0 || len(f) > 1275 {
 			t.Fatalf("quadro com tamanho inválido: %d", len(f))
 		}
 		frames++
@@ -73,7 +73,7 @@ func TestFFmpegStreamClose(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.Close() // pular a música
+	s.Close()
 	select {
 	case <-s.Done():
 	case <-time.After(5 * time.Second):
@@ -82,7 +82,7 @@ func TestFFmpegStreamClose(t *testing.T) {
 	if _, err := s.ProvideOpusFrame(); !errors.Is(err, io.EOF) {
 		t.Errorf("depois do Close: %v", err)
 	}
-	s.Close() // fechar de novo não pode travar nem dar panic
+	s.Close()
 }
 
 func TestFFmpegStreamArquivoInexistente(t *testing.T) {
@@ -91,7 +91,7 @@ func TestFFmpegStreamArquivoInexistente(t *testing.T) {
 	}
 	s, err := FFmpegStream(filepath.Join(t.TempDir(), "nao-existe.webm"))
 	if err != nil {
-		t.Fatal(err) // o ffmpeg inicia; o erro aparece na leitura
+		t.Fatal(err)
 	}
 	if _, err := s.ProvideOpusFrame(); !errors.Is(err, io.EOF) {
 		t.Fatalf("esperava EOF, veio %v", err)

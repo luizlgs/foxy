@@ -209,7 +209,7 @@ func parseResponse(raw string, req Request) (Result, error) {
 		return Result{}, nil
 	}
 	if !req.Mentioned || resp.Acao == nil {
-		return res, nil // sem menção, só texto
+		return res, nil
 	}
 
 	for _, a := range req.Catalog {
@@ -225,5 +225,5 @@ func parseResponse(raw string, req Request) (Result, error) {
 		res.Action = call
 		return res, nil
 	}
-	return res, nil // ação desconhecida: trata como conversa
+	return res, nil
 }

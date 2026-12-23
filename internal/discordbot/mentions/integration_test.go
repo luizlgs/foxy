@@ -32,7 +32,7 @@ func TestIntegrationCatalogo(t *testing.T) {
 
 	cases := []struct {
 		msg      string
-		wantName string // "" = nenhuma ação
+		wantName string
 		wantLink string
 	}{
 		{"@Foxy coloca essa pra gente ouvir https://music.youtube.com/watch?v=abc123", "tocar_musica", "https://music.youtube.com/watch?v=abc123"},

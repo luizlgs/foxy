@@ -110,7 +110,7 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 	// Atalho: comandos no formato exato (@Foxy toca <link>, pula, para, fila)
 	// são executados direto, sem esperar a IA (e funcionam com o Ollama fora).
 	if action, arg := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
-		stopTyping := keepTyping(client, m.ChannelID) // baixar a música leva alguns segundos
+		stopTyping := keepTyping(client, m.ChannelID)
 		reply := b.music.Handle(e, authorName(m), action, arg)
 		stopTyping()
 		b.replyToMention(client, m, reply, log)
@@ -200,7 +200,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 	res, err := b.ai.Answer(ctx, agent.Request{
 		History:   history,
 		Question:  toTurn(m, botID),
-		Mentioned: false, // sem catálogo: aqui o bot só responde com texto
+		Mentioned: false,
 	})
 	stopTyping()
 	if err != nil {
@@ -328,7 +328,7 @@ func (b *Handler) channelHistory(client rest.Rest, m discord.Message, botID snow
 	}
 
 	turns := make([]agent.Turn, 0, len(msgs))
-	for i := len(msgs) - 1; i >= 0; i-- { // a API devolve do mais novo ao mais antigo
+	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Content == "" {
 			continue
 		}

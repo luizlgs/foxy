@@ -21,9 +21,9 @@ type Config struct {
 	GuildID snowflake.ID
 
 	// Configuração da IA (Ollama).
-	OllamaURL   string // OLLAMA_URL, padrão http://localhost:11434
-	OllamaModel string // OLLAMA_MODEL, padrão gemma4:12b
-	OllamaThink bool   // OLLAMA_THINK: liga o modo de raciocínio (mais lento)
+	OllamaURL   string
+	OllamaModel string
+	OllamaThink bool
 	// HistorySize é quantas mensagens anteriores do canal vão como contexto
 	// (BOT_HISTORY, padrão 10; 0 desliga).
 	HistorySize int
