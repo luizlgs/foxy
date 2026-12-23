@@ -36,7 +36,6 @@ func TestAnswerBuildsConversation(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 
-	// skills, formato da resposta, histórico, pergunta.
 	if len(f.got) != 5 {
 		t.Fatalf("mensagens = %+v", f.got)
 	}

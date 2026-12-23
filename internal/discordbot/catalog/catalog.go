@@ -1,5 +1,3 @@
-// Package catalog define as ações que a IA pode pedir ao bot (hoje, as de
-// música) e confere os parâmetros que ela devolve.
 package catalog
 
 import (
@@ -7,15 +5,11 @@ import (
 	"foxy/internal/ollama/agent"
 )
 
-// catalogEntry liga uma ação do catálogo (o que a IA vê) ao comando de
-// música que a executa.
 type catalogEntry struct {
 	action agent.Action
 	music  music.Action
 }
 
-// musicCatalog são as ações que a IA pode pedir. A descrição é o que a IA
-// usa para decidir: escreva quando usar, não como funciona.
 var musicCatalog = []catalogEntry{
 	{
 		action: agent.Action{
@@ -51,7 +45,6 @@ var musicCatalog = []catalogEntry{
 	},
 }
 
-// Actions devolve as ações para enviar à IA.
 func Actions() []agent.Action {
 	out := make([]agent.Action, len(musicCatalog))
 	for i, e := range musicCatalog {
@@ -60,7 +53,6 @@ func Actions() []agent.Action {
 	return out
 }
 
-// MusicAction devolve o comando de música da ação pedida pela IA.
 func MusicAction(name string) (music.Action, bool) {
 	for _, e := range musicCatalog {
 		if e.action.Name == name {
@@ -70,9 +62,6 @@ func MusicAction(name string) (music.Action, bool) {
 	return music.ActionNone, false
 }
 
-// TrustedLink confere se o link que a IA devolveu aparece de verdade nas
-// mensagens: a IA nunca pode inventar um link para o bot baixar. Devolve o
-// link encontrado nas mensagens (não o texto da IA), ou "" se não bater.
 func TrustedLink(fromAI string, texts ...string) string {
 	want, err := music.NormalizeURL(fromAI)
 	if err != nil {

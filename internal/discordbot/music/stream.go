@@ -11,25 +11,15 @@ import (
 	"sync"
 )
 
-// Stream entrega quadros Opus de uma música para a conexão de voz.
-// Implementa voice.OpusFrameProvider da disgo.
 type Stream interface {
-	// ProvideOpusFrame devolve o próximo quadro Opus (20 ms de áudio).
-	// Devolve io.EOF quando a música acaba.
 	ProvideOpusFrame() ([]byte, error)
-	// Close interrompe a música (usado para pular/parar).
 	Close()
-	// Done fecha quando a música acabou ou foi interrompida.
 	Done() <-chan struct{}
-	// Err devolve o erro que encerrou o stream, ou nil se acabou normalmente.
 	Err() error
 }
 
-// StreamFunc abre um Stream para o arquivo de áudio path.
 type StreamFunc func(path string) (Stream, error)
 
-// ffmpegStream converte um arquivo de áudio para Opus com o ffmpeg e lê os
-// quadros do Ogg que ele gera.
 type ffmpegStream struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
@@ -41,12 +31,10 @@ type ffmpegStream struct {
 	mu   sync.Mutex
 	err  error
 
-	// cmd.Wait só pode ser chamado uma vez, e só depois de ler todo o stdout.
 	waitOnce sync.Once
 	waitErr  error
 }
 
-// FFmpegStream é o StreamFunc de produção: usa o ffmpeg do PATH.
 func FFmpegStream(path string) (Stream, error) {
 	return newFFmpegStream("ffmpeg", path)
 }
@@ -57,7 +45,6 @@ func newFFmpegStream(bin, path string) (*ffmpegStream, error) {
 		"-hide_banner", "-loglevel", "error",
 		"-i", path,
 		"-vn",
-		// O formato que o Discord espera: Opus, 48 kHz, estéreo, quadros de 20 ms.
 		"-c:a", "libopus",
 		"-b:a", "128k",
 		"-ar", "48000",
@@ -106,7 +93,6 @@ func (s *ffmpegStream) ProvideOpusFrame() ([]byte, error) {
 	return frame, nil
 }
 
-// wait espera o ffmpeg terminar (uma vez só) e devolve o erro dele, se houver.
 func (s *ffmpegStream) wait() error {
 	s.waitOnce.Do(func() {
 		if err := s.cmd.Wait(); err != nil {
@@ -128,7 +114,6 @@ func (s *ffmpegStream) finish(err error) {
 		s.mu.Unlock()
 		s.cancel()
 		close(s.done)
-		// Recolhe o processo (se foi morto pelo cancel, ele sai logo).
 		go func() { _ = s.wait() }()
 	})
 }

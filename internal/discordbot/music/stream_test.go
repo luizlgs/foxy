@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// sineFile gera um arquivo de áudio de teste (seno de 440 Hz) com o ffmpeg.
 func sineFile(t *testing.T, seconds string) string {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -45,8 +44,6 @@ func TestFFmpegStream(t *testing.T) {
 		frames++
 	}
 
-	// 1 s de áudio em quadros de 20 ms = 50 quadros (o codificador pode
-	// acrescentar um ou dois no fim).
 	if frames < 50 || frames > 53 {
 		t.Errorf("quadros = %d, esperava ~50", frames)
 	}
@@ -58,7 +55,6 @@ func TestFFmpegStream(t *testing.T) {
 	if err := s.Err(); err != nil {
 		t.Errorf("Err = %v", err)
 	}
-	// Depois do fim, continua devolvendo EOF (o envio da disgo segue chamando).
 	if _, err := s.ProvideOpusFrame(); !errors.Is(err, io.EOF) {
 		t.Errorf("depois do fim: %v", err)
 	}

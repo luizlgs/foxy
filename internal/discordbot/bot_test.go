@@ -52,7 +52,6 @@ func TestRegisterCommandsEnviaListaVazia(t *testing.T) {
 			if gotPath != "PUT "+c.path {
 				t.Errorf("chamada = %q, esperava PUT %s", gotPath, c.path)
 			}
-			// [] apaga os comandos antigos; null seria rejeitado/ignorado.
 			if gotBody != "[]" {
 				t.Errorf("corpo = %q, esperava []", gotBody)
 			}

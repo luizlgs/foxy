@@ -7,57 +7,35 @@ import (
 	"strings"
 )
 
-// Action é uma ação do catálogo que o modelo pode pedir para executar
-// (ex.: tocar uma música). O agente não executa nada: só devolve qual ação
-// o modelo escolheu e com quais parâmetros.
 type Action struct {
-	// Name é o identificador que o modelo devolve (ex.: "tocar_musica").
-	Name string
-	// Description diz ao modelo quando usar a ação. Seja claro: é com base
-	// nisso que ele decide.
+	Name        string
 	Description string
 	Params      []Param
 }
 
-// Param é um parâmetro de texto de uma ação.
 type Param struct {
 	Name        string
 	Description string
 }
 
-// ActionCall é a ação que o modelo pediu.
 type ActionCall struct {
 	Name string
-	// Args tem só os parâmetros declarados na ação e preenchidos pelo modelo.
 	Args map[string]string
 }
 
-// Request é uma mensagem para o modelo responder.
 type Request struct {
-	// History são as mensagens anteriores do canal, da mais antiga à mais recente.
-	History []Turn
-	// Question é a mensagem a responder.
-	Question Turn
-	// Mentioned diz se a mensagem marcou o bot. Se marcou, ele sempre
-	// responde (WorthResponse = true). Se não marcou (mensagem logo depois de
-	// uma conversa com o bot), o modelo decide se ela é para ele.
+	History   []Turn
+	Question  Turn
 	Mentioned bool
-	// Catalog são as ações que o modelo pode pedir. Vazio = só texto.
-	Catalog []Action
+	Catalog   []Action
 }
 
-// Result é a resposta do modelo para uma mensagem.
 type Result struct {
-	// WorthResponse diz se o bot deve responder. Sempre true quando ele foi
-	// marcado.
 	WorthResponse bool
-	// Reply é o texto da resposta ao usuário.
-	Reply string
-	// Action é a ação do catálogo que a mensagem pede, ou nil se nenhuma.
-	Action *ActionCall
+	Reply         string
+	Action        *ActionCall
 }
 
-// modelResponse é o JSON que o modelo devolve.
 type modelResponse struct {
 	WorthResponse *bool              `json:"worthResponse"`
 	Acao          *string            `json:"acao"`
@@ -65,8 +43,6 @@ type modelResponse struct {
 	Resposta      string             `json:"resposta"`
 }
 
-// responsePrompt explica ao modelo o formato da resposta e, se houver, o
-// catálogo. Vai como mensagem de sistema logo depois das skills.
 func responsePrompt(req Request) string {
 	var sb strings.Builder
 	sb.WriteString("# Formato da resposta\n\n")
@@ -109,15 +85,6 @@ func responsePrompt(req Request) string {
 	return strings.TrimSpace(sb.String())
 }
 
-// responseSchema é o JSON Schema que o Ollama usa para forçar o formato da
-// resposta: worthResponse só pode ser true quando o bot foi marcado, e
-// "acao" só pode ser um nome do catálogo ou null.
-//
-// A ORDEM dos campos importa: o modelo gera o JSON nessa ordem, e decide
-// melhor DEPOIS de escrever a resposta. Com "acao" primeiro, ele escolhia
-// tocar_musica para perguntas comuns em ~40% das vezes; com "worthResponse"
-// primeiro, ignorava mensagens que eram para ele. Por isso "resposta" vem
-// antes das decisões.
 func responseSchema(req Request) orderedObject {
 	worth := orderedObject{{"type", "boolean"}}
 	if req.Mentioned {
@@ -161,8 +128,6 @@ func responseSchema(req Request) orderedObject {
 	}
 }
 
-// orderedObject é um objeto JSON que mantém a ordem das chaves (um map do
-// Go seria serializado em ordem alfabética).
 type orderedObject []kv
 
 type kv struct {
@@ -193,9 +158,6 @@ func (o orderedObject) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// parseResponse lê o JSON do modelo. Quando o bot foi marcado,
-// WorthResponse é sempre true. Ações só valem se a mensagem marcou o bot e
-// estão no catálogo; parâmetros não declarados são descartados.
 func parseResponse(raw string, req Request) (Result, error) {
 	var resp modelResponse
 	if err := json.Unmarshal([]byte(raw), &resp); err != nil {

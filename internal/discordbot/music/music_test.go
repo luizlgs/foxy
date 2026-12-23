@@ -14,7 +14,6 @@ func TestParseAction(t *testing.T) {
 	}{
 		{"<@1001> toca https://music.youtube.com/watch?v=abc", ActionPlay, "https://music.youtube.com/watch?v=abc", "toca com link"},
 		{"<@!1001> Tocar <https://youtu.be/abc>", ActionPlay, "https://youtu.be/abc", "maiúscula e link com <>"},
-		// O bug: a palavra depois de "toca" era tratada como link.
 		{"<@1001> toca essa https://music.youtube.com/watch?v=abc", ActionPlay, "https://music.youtube.com/watch?v=abc", "toca essa <link>"},
 		{"<@1001> toca a música https://youtu.be/abc!", ActionPlay, "https://youtu.be/abc", "link no meio com pontuação"},
 		{"<@1001> toca https://youtu.be/abc e depois https://youtu.be/def", ActionPlay, "https://youtu.be/abc", "dois links: o primeiro"},
@@ -28,7 +27,6 @@ func TestParseAction(t *testing.T) {
 		{"<@1001> para", ActionStop, "", "para"},
 		{"<@1001> sai", ActionStop, "", "sai"},
 		{"<@1001> fila", ActionQueue, "", "fila"},
-		// Conversa normal vai para a IA.
 		{"<@1001> para de falar", ActionNone, "", "para em frase"},
 		{"<@1001> pula essa parte e me explica", ActionNone, "", "pula em frase"},
 		{"<@1001> me recomenda um filme", ActionNone, "", "conversa"},

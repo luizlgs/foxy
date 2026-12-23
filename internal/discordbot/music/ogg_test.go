@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// oggPage monta uma página Ogg com os segmentos dados (sem CRC válido: o
-// leitor não confere CRC).
 func oggPage(segments []byte, data []byte) []byte {
 	var b bytes.Buffer
 	b.WriteString("OggS")
@@ -21,7 +19,6 @@ func oggPage(segments []byte, data []byte) []byte {
 	return b.Bytes()
 }
 
-// lacing devolve a tabela de segmentos de um pacote de tamanho n.
 func lacing(n int) []byte {
 	var segs []byte
 	for n >= 255 {
@@ -55,7 +52,6 @@ func TestOggReader(t *testing.T) {
 	var stream bytes.Buffer
 	stream.Write(oggPage(lacing(len(head)), head))
 	stream.Write(oggPage(lacing(len(tags)), tags))
-	// Dois pacotes na mesma página.
 	stream.Write(oggPage(append(lacing(len(small)), lacing(len(big))...), append(append([]byte{}, small...), big...)))
 
 	got := readAll(t, newOggReader(&stream))
@@ -68,8 +64,6 @@ func TestOggReader(t *testing.T) {
 }
 
 func TestOggReaderPacoteEntrePaginas(t *testing.T) {
-	// Um pacote de 300 bytes: 255 na primeira página (termina em segmento
-	// cheio, então continua), 45 na segunda.
 	pkt := bytes.Repeat([]byte{7}, 300)
 	var stream bytes.Buffer
 	stream.Write(oggPage([]byte{255}, pkt[:255]))

@@ -12,10 +12,8 @@ import (
 	"github.com/disgoorg/disgo/events"
 )
 
-// downloadTimeout é quanto esperamos o yt-dlp baixar uma música.
 const downloadTimeout = 3 * time.Minute
 
-// Action é um comando de música pedido numa menção.
 type Action int
 
 const (
@@ -26,7 +24,6 @@ const (
 	ActionQueue
 )
 
-// mentionToken casa menções de usuário (<@123>, <@!123>) e de cargo (<@&123>).
 var mentionToken = regexp.MustCompile(`<@[!&]?\d+>`)
 
 var (
@@ -36,15 +33,6 @@ var (
 	queueWords = map[string]bool{"fila": true, "queue": true}
 )
 
-// ParseAction reconhece comandos de música no texto de uma menção:
-//
-//	@Foxy toca <link>   @Foxy pula   @Foxy para   @Foxy fila
-//
-// Em "toca", o link pode estar em qualquer lugar da mensagem ("toca essa
-// <link>"); sem link, só "toca" sozinho vale (para explicar o uso) e o resto
-// ("toca algo animado") fica para a IA. "pula", "para" e "fila" só valem
-// sozinhos, para não confundir com conversa ("@Foxy para de falar" vai para
-// a IA). Devolve o argumento (o link, para ActionPlay).
 func ParseAction(content string) (Action, string) {
 	fields := strings.Fields(mentionToken.ReplaceAllString(content, " "))
 	if len(fields) == 0 {
@@ -73,15 +61,12 @@ func ParseAction(content string) (Action, string) {
 	return ActionNone, ""
 }
 
-// Commands executa os comandos de música pedidos no Discord.
 type Commands struct {
 	Manager    *Manager
 	Downloader Downloader
 	Log        *slog.Logger
 }
 
-// Handle executa a ação e devolve a resposta para o canal. requester é o
-// nome de quem pediu (aparece na fila).
 func (c *Commands) Handle(e *events.GuildMessageCreate, requester string, action Action, arg string) string {
 	switch action {
 	case ActionPlay:
@@ -106,7 +91,6 @@ func (c *Commands) Handle(e *events.GuildMessageCreate, requester string, action
 	return ""
 }
 
-// play baixa a música e coloca na fila.
 func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) string {
 	if arg == "" {
 		return "Manda o link junto: `@Foxy toca https://music.youtube.com/watch?v=...`"
@@ -117,7 +101,6 @@ func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) str
 		return "Esse link não rola 😕 Só aceito links do YouTube ou YouTube Music."
 	}
 
-	// O bot entra no canal de voz de quem pediu.
 	vs, ok := e.Client().Caches.VoiceState(e.GuildID, e.Message.Author.ID)
 	if !ok || vs.ChannelID == nil {
 		return "Entra num canal de voz primeiro 🎧"
@@ -147,7 +130,6 @@ func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) str
 	return fmt.Sprintf("➕ Na fila (#%d): **%s**", pos, track.Title)
 }
 
-// formatQueue monta a mensagem da fila (até 10 próximas).
 func formatQueue(current *Track, queue []Track) string {
 	if current == nil && len(queue) == 0 {
 		return "A fila está vazia 🤷 Pede uma com `@Foxy toca <link>`."

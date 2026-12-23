@@ -28,7 +28,6 @@ func TestMentionsUser(t *testing.T) {
 		{"marca o bot", discord.Message{Mentions: []discord.User{mariaUser, botUser}}, true},
 		{"marca outra pessoa", discord.Message{Mentions: []discord.User{mariaUser}}, false},
 		{"sem menções", discord.Message{}, false},
-		// @everyone e cargos não aparecem em Mentions.
 		{"só @everyone", discord.Message{MentionEveryone: true}, false},
 	}
 	for _, c := range cases {
@@ -58,7 +57,6 @@ func TestAuthorName(t *testing.T) {
 	}{
 		{"apelido no servidor", discord.Message{Author: mariaUser, Member: &discord.Member{Nick: ptr("Mari")}}, "Mari"},
 		{"apelido vazio usa nome de exibição", discord.Message{Author: mariaUser, Member: &discord.Member{Nick: ptr("")}}, "Maria"},
-		// No evento de mensagem, Member vem sem User: não pode depender dele.
 		{"member sem apelido", discord.Message{Author: mariaUser, Member: &discord.Member{}}, "Maria"},
 		{"sem nome de exibição", discord.Message{Author: semGlobal}, "joao"},
 	}
@@ -87,11 +85,8 @@ func TestToTurn(t *testing.T) {
 
 func TestBotRoleMentions(t *testing.T) {
 	roles := map[snowflake.ID]discord.Role{
-		// Cargo criado pelo Discord para o Foxy.
 		50: {ID: 50, Name: "Foxy", Tags: &discord.RoleTag{BotID: ptr(botID)}},
-		// Cargo de outro bot.
 		51: {ID: 51, Name: "OutroBot", Tags: &discord.RoleTag{BotID: ptr(snowflake.ID(9999))}},
-		// Cargo comum.
 		52: {ID: 52, Name: "Moderação"},
 	}
 	lookup := func(id snowflake.ID) (discord.Role, bool) {
@@ -142,8 +137,7 @@ func TestContainsName(t *testing.T) {
 		"fóxy":                      false,
 		"maria, bora jogar?":        false,
 		"":                          false,
-		// A primeira ocorrência é parte de outra palavra, a segunda não.
-		"foxyzinho e o foxy": true,
+		"foxyzinho e o foxy":        true,
 	}
 	for text, want := range cases {
 		if got := containsName(text, names...); got != want {

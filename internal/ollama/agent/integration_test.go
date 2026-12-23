@@ -10,10 +10,6 @@ import (
 	"foxy/internal/ollama/client"
 )
 
-// Testes contra um Ollama de verdade. Rode com:
-//
-//	OLLAMA_INTEGRATION=1 go test ./internal/ollama/agent -run Integration -v
-
 func integrationAssistant(t *testing.T) *Assistant {
 	t.Helper()
 	if os.Getenv("OLLAMA_INTEGRATION") == "" {

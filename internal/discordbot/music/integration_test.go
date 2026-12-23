@@ -9,11 +9,6 @@ import (
 	"time"
 )
 
-// Baixa e converte uma música de verdade (yt-dlp + ffmpeg + internet). Rode com:
-//
-//	MUSIC_INTEGRATION=1 go test ./internal/discordbot/music -run Integration -v
-//
-// Usa o trailer de Big Buck Bunny (Blender Foundation, licença Creative Commons).
 func TestIntegrationDownloadAndStream(t *testing.T) {
 	if os.Getenv("MUSIC_INTEGRATION") == "" {
 		t.Skip("defina MUSIC_INTEGRATION=1 para rodar")
@@ -38,7 +33,6 @@ func TestIntegrationDownloadAndStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Lê 5 s de áudio (250 quadros) e pula o resto.
 	for i := 0; i < 250; i++ {
 		if _, err := s.ProvideOpusFrame(); errors.Is(err, io.EOF) {
 			t.Fatalf("a música acabou cedo demais (quadro %d): %v", i, s.Err())

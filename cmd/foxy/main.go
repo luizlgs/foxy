@@ -1,4 +1,3 @@
-// Comando foxy inicia o bot do Discord.
 package main
 
 import (

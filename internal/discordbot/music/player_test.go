@@ -17,15 +17,13 @@ import (
 
 var quietLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// fakeConn registra o que o player faz com a conexão de voz.
 type fakeConn struct {
 	mu        sync.Mutex
 	openedIn  snowflake.ID
 	closed    bool
 	providers []voice.OpusFrameProvider
 	openErr   error
-	// dead simula a disgo descartando a conexão (bot desconectado por fora).
-	dead bool
+	dead      bool
 }
 
 func (c *fakeConn) kill() {
@@ -77,8 +75,6 @@ func (c *fakeConn) isClosed() bool {
 	return c.closed
 }
 
-// fakeStream é uma música que só acaba quando o teste manda (finish) ou
-// quando é pulada (Close).
 type fakeStream struct {
 	path string
 	once sync.Once
@@ -91,7 +87,6 @@ func (s *fakeStream) Done() <-chan struct{}             { return s.done }
 func (s *fakeStream) Err() error                        { return nil }
 func (s *fakeStream) finish()                           { s.once.Do(func() { close(s.done) }) }
 
-// harness monta um Manager com conexões e streams falsos.
 type harness struct {
 	m       *Manager
 	mu      sync.Mutex
@@ -135,7 +130,6 @@ func (h *harness) connCount() int {
 	return len(h.conns)
 }
 
-// track cria uma música com um arquivo de verdade, para conferir a limpeza.
 func track(t *testing.T, title string) Track {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), title+".webm")
@@ -257,7 +251,6 @@ func TestSaiQuandoAFilaFicaVazia(t *testing.T) {
 
 	waitFor(t, "sair do canal depois do tempo de espera", h.conn(0).isClosed)
 
-	// Um pedido novo depois disso entra de novo no canal.
 	if pos, err := h.m.Enqueue(guild, channel, track(t, "b")); err != nil || pos != 0 {
 		t.Fatalf("depois de sair: pos=%d err=%v", pos, err)
 	}
@@ -282,15 +275,12 @@ func TestErroAoEntrarNoCanal(t *testing.T) {
 	}
 }
 
-// Reproduz o bug: desconectaram o bot do canal e pediram outra música. O
-// bot respondia "tocando" mas não entrava de novo no canal.
 func TestEntraDeNovoDepoisDeDesconectado(t *testing.T) {
 	h := newHarness(t, time.Minute)
 	a := track(t, "a")
 	h.m.Enqueue(guild, channel, a)
 	first := h.waitStart(t)
 
-	// Alguém desconecta o bot: a disgo descarta a conexão e fecha o áudio.
 	h.conn(0).kill()
 	first.Close()
 
@@ -320,7 +310,6 @@ func TestCheckConnection(t *testing.T) {
 	playing := h.waitStart(t)
 	h.m.Enqueue(guild, channel, b)
 
-	// Com a conexão viva, nada muda (ex.: aviso atrasado de uma conexão antiga).
 	h.m.CheckConnection(guild)
 	if cur, q := h.m.Queue(guild); cur == nil || len(q) != 1 {
 		t.Fatalf("conexão viva não deveria ser afetada: %v %v", cur, q)
@@ -332,7 +321,6 @@ func TestCheckConnection(t *testing.T) {
 	default:
 	}
 
-	// Removeram o bot da call.
 	h.conn(0).kill()
 	h.m.CheckConnection(guild)
 
@@ -354,7 +342,6 @@ func TestCheckConnection(t *testing.T) {
 
 	h.m.CheckConnection(guild)
 
-	// Só a próxima menção inicia de novo, entrando no canal.
 	if pos, err := h.m.Enqueue(guild, channel, track(t, "c")); err != nil || pos != 0 {
 		t.Fatalf("próximo pedido: pos=%d err=%v", pos, err)
 	}

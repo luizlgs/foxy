@@ -43,7 +43,6 @@ func TestAnswerSemAcao(t *testing.T) {
 }
 
 func TestMencaoSempreValeResposta(t *testing.T) {
-	// Mesmo que o modelo diga false, marcado = responde.
 	got, err := parseResponse(`{"worthResponse":false,"resposta":"oi"}`, Request{Mentioned: true})
 	if err != nil || !got.WorthResponse || got.Reply != "oi" {
 		t.Errorf("got %+v, %v", got, err)
@@ -51,20 +50,17 @@ func TestMencaoSempreValeResposta(t *testing.T) {
 }
 
 func TestMensagemSeguinte(t *testing.T) {
-	// O modelo decide que não é com ele: sem resposta.
 	got, err := parseResponse(`{"worthResponse":false,"resposta":"não devia aparecer"}`, Request{})
 	if err != nil || got.WorthResponse || got.Reply != "" {
 		t.Errorf("não é com ele: %+v, %v", got, err)
 	}
 
-	// É com ele: só texto, mesmo que o modelo tente pedir uma ação.
 	got, err = parseResponse(`{"worthResponse":true,"acao":"pular_musica","parametros":{},"resposta":"Valeu!"}`,
 		Request{Catalog: testCatalog})
 	if err != nil || !got.WorthResponse || got.Reply != "Valeu!" || got.Action != nil {
 		t.Errorf("é com ele: %+v (ação %+v), %v", got, got.Action, err)
 	}
 
-	// Sem o campo: não responde.
 	if got, _ := parseResponse(`{"resposta":"oi"}`, Request{}); got.WorthResponse {
 		t.Error("sem worthResponse não deveria responder")
 	}
@@ -125,13 +121,10 @@ func TestResponseSchema(t *testing.T) {
 		}
 	}
 
-	// A ordem importa: "resposta" antes das decisões (o modelo gera nessa
-	// ordem e decide melhor depois de escrever).
 	if r := strings.Index(s, `"resposta":`); r > strings.Index(s, `"acao":`) || r > strings.Index(s, `"worthResponse":`) {
 		t.Errorf("\"resposta\" deveria vir antes de \"worthResponse\" e \"acao\" no schema:\n%s", s)
 	}
 
-	// Mensagem seguinte: o modelo escolhe true/false e não há ações.
 	s = schemaJSON(t, Request{})
 	if !strings.Contains(s, `"worthResponse":{"type":"boolean"}`) || strings.Contains(s, "acao") {
 		t.Errorf("schema da mensagem seguinte:\n%s", s)

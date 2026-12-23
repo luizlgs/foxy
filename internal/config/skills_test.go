@@ -51,7 +51,6 @@ func TestLoadSkillsErrors(t *testing.T) {
 	}
 }
 
-// Garante que as skills reais do projeto carregam.
 func TestLoadProjectSkills(t *testing.T) {
 	got, err := LoadSkills("../../skills")
 	if err != nil {

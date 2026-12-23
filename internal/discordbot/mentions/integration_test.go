@@ -12,10 +12,6 @@ import (
 	"foxy/internal/ollama/client"
 )
 
-// Confere se a IA de verdade escolhe a ação certa do catálogo, com as
-// skills reais. Rode com:
-//
-//	OLLAMA_INTEGRATION=1 go test ./internal/discordbot/mentions -run Integration -v
 func TestIntegrationCatalogo(t *testing.T) {
 	if os.Getenv("OLLAMA_INTEGRATION") == "" {
 		t.Skip("defina OLLAMA_INTEGRATION=1 para rodar")
@@ -69,10 +65,6 @@ func TestIntegrationCatalogo(t *testing.T) {
 	}
 }
 
-// Confere se a IA de verdade decide bem quais mensagens seguintes (sem
-// menção) são para o bot. Rode com:
-//
-//	OLLAMA_INTEGRATION=1 go test ./internal/discordbot/mentions -run Integration -v
 func TestIntegrationMensagensSeguintes(t *testing.T) {
 	if os.Getenv("OLLAMA_INTEGRATION") == "" {
 		t.Skip("defina OLLAMA_INTEGRATION=1 para rodar")
@@ -87,7 +79,6 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 	}
 	ai := agent.New(client.New("http://localhost:11434", model, false), skills.Prompt, 1)
 
-	// O bot acabou de responder a uma menção.
 	history := []agent.Turn{
 		{Author: "maria", Content: "@Foxy me recomenda um filme de terror"},
 		{FromBot: true, Content: "Assiste Hereditário! É pesado mas vale muito a pena 👻"},
@@ -101,7 +92,6 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 		{"maria", "e esse filme tem muito jumpscare?", true},
 		{"ana", "alguém sabe que horas fecha o mercado?", false},
 		{"joao", "kkkkk", false},
-		// Mesmo pedindo, aqui o bot não pode executar ações.
 		{"maria", "toca https://youtu.be/abc pra gente", false},
 	}
 	for _, c := range cases {
@@ -120,7 +110,6 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 		if res.Action != nil {
 			t.Errorf("%q: mensagem seguinte não pode ter ação, veio %s", c.msg, res.Action.Name)
 		}
-		// O último caso só confere que não há ação: responder com texto é aceitável.
 		if c.msg != "toca https://youtu.be/abc pra gente" && res.WorthResponse != c.want {
 			t.Errorf("%q: worthResponse=%v, esperava %v", c.msg, res.WorthResponse, c.want)
 		}

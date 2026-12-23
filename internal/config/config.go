@@ -1,4 +1,3 @@
-// Package config carrega a configuração do bot a partir de variáveis de ambiente.
 package config
 
 import (
@@ -12,35 +11,20 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
-// Config reúne tudo que o bot precisa para iniciar.
 type Config struct {
-	// Token do bot (sem o prefixo "Bot ").
-	Token string
-	// GuildID, se preenchido, registra os comandos só nesse servidor
-	// (aparecem na hora). 0 (DISCORD_GUILD_ID vazio) = comandos globais.
+	Token   string
 	GuildID snowflake.ID
 
-	// Configuração da IA (Ollama).
 	OllamaURL   string
 	OllamaModel string
 	OllamaThink bool
-	// HistorySize é quantas mensagens anteriores do canal vão como contexto
-	// (BOT_HISTORY, padrão 10; 0 desliga).
 	HistorySize int
 
-	// MusicDir é onde as músicas baixadas ficam enquanto tocam (MUSIC_DIR,
-	// padrão: uma pasta "foxy-musicas" na pasta temporária do sistema).
 	MusicDir string
 
-	// Skills são os .md da pasta BOT_SKILLS_DIR (padrão "skills"), incluindo
-	// a personalidade. Juntas viram o prompt de sistema do modelo.
 	Skills Skills
 }
 
-// Load lê a configuração do ambiente.
-//
-// O token vem de DISCORD_TOKEN; se estiver vazio, é lido do arquivo
-// indicado em DISCORD_TOKEN_FILE (padrão: token.txt).
 func Load() (Config, error) {
 	token := strings.TrimSpace(os.Getenv("DISCORD_TOKEN"))
 	if token == "" {

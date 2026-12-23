@@ -8,16 +8,6 @@ import (
 	"io"
 )
 
-// oggReader extrai os pacotes Opus de um stream Ogg (o que o ffmpeg gera com
-// "-f ogg"). Cada pacote é um quadro de áudio pronto para o Discord.
-//
-// Formato de uma página Ogg (RFC 3533):
-//
-//	"OggS" | versão(1) | tipo(1) | granule(8) | serial(4) | seq(4) | crc(4) |
-//	nº de segmentos(1) | tabela de segmentos(n) | dados
-//
-// Um pacote é a soma de segmentos consecutivos; termina no primeiro segmento
-// com menos de 255 bytes e pode continuar na página seguinte.
 type oggReader struct {
 	r       *bufio.Reader
 	pending [][]byte
@@ -30,8 +20,6 @@ func newOggReader(r io.Reader) *oggReader {
 
 var oggMagic = []byte("OggS")
 
-// NextPacket devolve o próximo pacote de áudio Opus. Os pacotes de
-// cabeçalho (OpusHead e OpusTags) são pulados. Devolve io.EOF no fim.
 func (o *oggReader) NextPacket() ([]byte, error) {
 	for {
 		for len(o.pending) > 0 {
@@ -63,8 +51,6 @@ func (o *oggReader) readPage() error {
 	if !bytes.Equal(header[:4], oggMagic) {
 		return errors.New("stream ogg inválido: assinatura OggS não encontrada")
 	}
-	// As flags (header[5]) não precisam ser lidas: um pacote que continua na
-	// próxima página já fica guardado em o.partial.
 
 	segments := make([]byte, header[26])
 	if _, err := io.ReadFull(o.r, segments); err != nil {

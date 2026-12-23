@@ -14,12 +14,9 @@ import (
 	"github.com/disgoorg/disgo/rest"
 )
 
-// fakeDiscord simula a API REST do Discord e guarda os corpos dos POSTs.
 type fakeDiscord struct {
-	mu    sync.Mutex
-	posts []map[string]any
-	// rejectReplies faz o servidor recusar respostas com message_reference,
-	// como o Discord faz quando a mensagem original foi apagada.
+	mu            sync.Mutex
+	posts         []map[string]any
 	rejectReplies bool
 	lastQuery     string
 }
@@ -31,8 +28,6 @@ func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.lastQuery = r.URL.RawQuery
 		f.mu.Unlock()
-		// Do mais novo ao mais antigo, como a API real. A do meio vem sem
-		// texto (sem a intent Message Content) e deve ser ignorada.
 		io.WriteString(w, `[
 			{"id":"103","channel_id":"10","content":"Assiste Hereditário!","author":{"id":"1001","username":"foxy","bot":true}},
 			{"id":"102","channel_id":"10","content":"","author":{"id":"3","username":"joao"}},
@@ -85,7 +80,6 @@ func TestChannelHistory(t *testing.T) {
 	if len(turns) != 2 {
 		t.Fatalf("turns = %+v, esperava 2 (a vazia é ignorada)", turns)
 	}
-	// Do mais antigo ao mais novo.
 	if turns[0].Author != "Maria" || turns[0].FromBot || turns[0].Content != "@Foxy filme de terror?" {
 		t.Errorf("turns[0] = %+v", turns[0])
 	}

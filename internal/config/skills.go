@@ -9,21 +9,13 @@ import (
 	"strings"
 )
 
-// skillSeparator separa o conteúdo de uma skill da próxima no prompt.
 const skillSeparator = "\n\n---\n\n"
 
-// Skills é o conjunto de skills (.md) carregadas da pasta de skills.
 type Skills struct {
-	// Names são os nomes dos arquivos carregados, em ordem.
-	Names []string
-	// Prompt é o conteúdo de todas as skills juntas: vira o prompt de
-	// sistema do modelo.
+	Names  []string
 	Prompt string
 }
 
-// LoadSkills lê todos os arquivos .md de dir (sem entrar em subpastas), em
-// ordem alfabética, e junta o conteúdo num único prompt. Arquivos vazios
-// são ignorados. É erro a pasta não existir ou não ter nenhuma skill.
 func LoadSkills(dir string) (Skills, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
