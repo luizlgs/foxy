@@ -79,38 +79,54 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 	}
 	ai := agent.New(client.New("http://localhost:11434", model, false), skills.Prompt, 1)
 
-	history := []agent.Turn{
+	filme := []agent.Turn{
 		{Author: "maria", Content: "@Foxy me recomenda um filme de terror"},
 		{FromBot: true, Content: "Assiste Hereditário! É pesado mas vale muito a pena 👻"},
 	}
+	musica := []agent.Turn{
+		{Author: "maria", Content: "@Foxy toca https://youtu.be/abc"},
+		{FromBot: true, Content: "Tocando agora: **Evidências**"},
+	}
 	cases := []struct {
+		history     []agent.Turn
 		author, msg string
 		want        bool
+		wantAction  string
 	}{
-		{"maria", "valeu foxy, vou ver hoje!", true},
-		{"joao", "maria, bora jogar valorant mais tarde?", false},
-		{"maria", "e esse filme tem muito jumpscare?", true},
-		{"ana", "alguém sabe que horas fecha o mercado?", false},
-		{"joao", "kkkkk", false},
-		{"maria", "toca https://youtu.be/abc pra gente", false},
+		{filme, "maria", "valeu foxy, vou ver hoje!", true, ""},
+		{filme, "joao", "maria, bora jogar valorant mais tarde?", false, ""},
+		{filme, "maria", "e esse filme tem muito jumpscare?", true, ""},
+		{filme, "ana", "alguém sabe que horas fecha o mercado?", false, ""},
+		{filme, "joao", "kkkkk", false, ""},
+		{filme, "maria", "toca https://youtu.be/abc pra gente", true, "tocar_musica"},
+		{musica, "joao", "pula essa música aí", true, "pular_musica"},
+		{musica, "joao", "foxy, desliga o som", true, "parar_musica"},
+		{musica, "maria", "valeu foxy!", true, ""},
+		{musica, "joao", "maria, para com isso kkkk", false, ""},
+		{musica, "ana", "nossa, amo essa música", false, ""},
 	}
 	for _, c := range cases {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		start := time.Now()
 		res, err := ai.Answer(ctx, agent.Request{
-			History:  history,
+			History:  c.history,
 			Question: agent.Turn{Author: c.author, Content: c.msg},
+			Catalog:  catalog.Actions(),
 		})
 		cancel()
 		if err != nil {
 			t.Errorf("%q: %v", c.msg, err)
 			continue
 		}
-		t.Logf("(%s) %s: %q → worthResponse=%v resposta=%q", time.Since(start).Round(time.Millisecond), c.author, c.msg, res.WorthResponse, res.Reply)
+		var name string
 		if res.Action != nil {
-			t.Errorf("%q: mensagem seguinte não pode ter ação, veio %s", c.msg, res.Action.Name)
+			name = res.Action.Name
 		}
-		if c.msg != "toca https://youtu.be/abc pra gente" && res.WorthResponse != c.want {
+		t.Logf("(%s) %s: %q → worthResponse=%v ação=%q resposta=%q", time.Since(start).Round(time.Millisecond), c.author, c.msg, res.WorthResponse, name, res.Reply)
+		if name != c.wantAction {
+			t.Errorf("%q: ação=%q, esperava %q", c.msg, name, c.wantAction)
+		}
+		if c.msg != "nossa, amo essa música" && res.WorthResponse != c.want {
 			t.Errorf("%q: worthResponse=%v, esperava %v", c.msg, res.WorthResponse, c.want)
 		}
 	}

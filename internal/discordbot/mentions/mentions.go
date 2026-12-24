@@ -101,15 +101,11 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 	question := toTurn(m, botID)
 	question.Content = replaceRoleMentions(question.Content, botRoles)
 
-	var actions []agent.Action
-	if b.music != nil {
-		actions = catalog.Actions()
-	}
 	res, err := b.ai.Answer(ctx, agent.Request{
 		History:   history,
 		Question:  question,
 		Mentioned: true,
-		Catalog:   actions,
+		Catalog:   b.actions(),
 	})
 	answer := res.Reply
 	switch {
@@ -164,6 +160,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		History:   history,
 		Question:  toTurn(m, botID),
 		Mentioned: false,
+		Catalog:   b.actions(),
 	})
 	stopTyping()
 	if err != nil {
@@ -175,7 +172,15 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		return
 	}
 
-	if err := sendReply(client, m, res.Reply, log); err != nil {
+	answer := res.Reply
+	if res.Action != nil {
+		stopAction := keepTyping(client, m.ChannelID)
+		defer stopAction()
+		answer = b.runAction(e, res, history, log)
+		stopAction()
+	}
+
+	if err := sendReply(client, m, answer, log); err != nil {
 		log.Error("erro ao enviar resposta", "erro", err)
 		return
 	}
@@ -221,6 +226,13 @@ func containsName(text string, names ...string) bool {
 
 func isWordRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func (b *Handler) actions() []agent.Action {
+	if b.music == nil {
+		return nil
+	}
+	return catalog.Actions()
 }
 
 func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, history []agent.Turn, log *slog.Logger) string {

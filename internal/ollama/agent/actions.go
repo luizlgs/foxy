@@ -61,7 +61,10 @@ func responsePrompt(req Request) string {
 		sb.WriteString("A última mensagem NÃO te marcou: ela chegou logo depois de você conversar neste canal. ")
 		sb.WriteString("Use \"worthResponse\": true só se ela for direcionada a você: fala com você, responde ou comenta algo que você disse, te faz uma pergunta ou cita seu nome. ")
 		sb.WriteString("Se for conversa entre outras pessoas, use false e deixe \"resposta\" vazia. ")
-		sb.WriteString("Aqui você só pode responder com texto. Se pedirem algo que você faz quando é marcado (como tocar música), explique que precisam te marcar no pedido.\n")
+		if len(req.Catalog) > 0 {
+			sb.WriteString("Um pedido claro de uma ação do catálogo também é direcionado a você, mesmo sem citar seu nome. ")
+			sb.WriteString("Comentários sobre música e pedidos já atendidos no histórico não são um novo pedido: \"acao\": null.\n")
+		}
 	}
 
 	if len(req.Catalog) > 0 {
@@ -113,7 +116,7 @@ func responseSchema(req Request) orderedObject {
 		props = append(props,
 			kv{"acao", orderedObject{{"type", []string{"string", "null"}}, {"enum", names}}},
 			kv{"parametros", orderedObject{
-				{"type", "object"},
+				{"type", []string{"object", "null"}},
 				{"properties", params},
 				{"required", paramNames},
 			}},
@@ -170,7 +173,7 @@ func parseResponse(raw string, req Request) (Result, error) {
 	if !res.WorthResponse {
 		return Result{}, nil
 	}
-	if !req.Mentioned || resp.Acao == nil {
+	if resp.Acao == nil {
 		return res, nil
 	}
 

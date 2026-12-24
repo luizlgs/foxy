@@ -57,8 +57,14 @@ func TestMensagemSeguinte(t *testing.T) {
 
 	got, err = parseResponse(`{"worthResponse":true,"acao":"pular_musica","parametros":{},"resposta":"Valeu!"}`,
 		Request{Catalog: testCatalog})
-	if err != nil || !got.WorthResponse || got.Reply != "Valeu!" || got.Action != nil {
+	if err != nil || !got.WorthResponse || got.Reply != "Valeu!" || got.Action == nil || got.Action.Name != "pular_musica" {
 		t.Errorf("é com ele: %+v (ação %+v), %v", got, got.Action, err)
+	}
+
+	got, err = parseResponse(`{"worthResponse":false,"acao":"pular_musica","parametros":null,"resposta":"ok"}`,
+		Request{Catalog: testCatalog})
+	if err != nil || got.WorthResponse || got.Action != nil {
+		t.Errorf("não é com ele, não deveria agir: %+v, %v", got, err)
 	}
 
 	if got, _ := parseResponse(`{"resposta":"oi"}`, Request{}); got.WorthResponse {
@@ -128,5 +134,22 @@ func TestResponseSchema(t *testing.T) {
 	s = schemaJSON(t, Request{})
 	if !strings.Contains(s, `"worthResponse":{"type":"boolean"}`) || strings.Contains(s, "acao") {
 		t.Errorf("schema da mensagem seguinte:\n%s", s)
+	}
+}
+
+func TestParametrosAceitaNull(t *testing.T) {
+	req := Request{Mentioned: true, Catalog: []Action{{Name: "tocar", Params: []Param{{Name: "link"}}}}}
+
+	schema, err := json.Marshal(responseSchema(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(schema), `"parametros":{"type":["object","null"]`) {
+		t.Errorf("parametros deveria aceitar null: %s", schema)
+	}
+
+	res, err := parseResponse(`{"resposta":"oi","worthResponse":true,"acao":null,"parametros":null}`, req)
+	if err != nil || res.Reply != "oi" || res.Action != nil {
+		t.Errorf("res = %+v, err = %v", res, err)
 	}
 }

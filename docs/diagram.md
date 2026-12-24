@@ -9,9 +9,9 @@ flowchart TD
     MEN -- "sim" --> FAST{"Formato exato?<br/>toca + link · pula · para · fila"}
     MEN -- "não" --> JAN{"Janela aberta no canal?<br/>até 4 mensagens após<br/>cada resposta, máx. 10"}
     JAN -- "não" --> IGN["Ignora"]
-    JAN -- "sim, consome 1" --> SEG["ollama/agent sem catálogo<br/>a mensagem é para o bot?"]
+    JAN -- "sim, consome 1" --> SEG["ollama/agent com catálogo<br/>a mensagem é para o bot?"]
     SEG -- "worthResponse false" --> IGN
-    SEG -- "worthResponse true" --> TXT
+    SEG -- "worthResponse true" --> ACAO
 
     FAST -- "não" --> HIST["Discord · API REST<br/>histórico do canal + digitando…"]
     HIST --> AG["ollama/agent<br/>monta: skills + catálogo + histórico + mensagem"]
@@ -42,6 +42,6 @@ flowchart TD
 
 Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e devolve um JSON com o texto da resposta, o `worthResponse` e a ação pedida (ou `null`).
 
-Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 4 mensagens mesmo sem ser marcado (cada menção soma mais 4, até 10). Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele. Se for, ele responde só com texto: nessas mensagens o catálogo de ações não é enviado.
+Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 4 mensagens mesmo sem ser marcado (cada menção soma mais 4, até 10). Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele. Se for, ele responde ou executa a ação pedida, como faria se fosse marcado. O atalho do formato exato não vale aqui: sem marcação, toda mensagem passa pela IA.
 
 [← Voltar para o README](../README.md)
