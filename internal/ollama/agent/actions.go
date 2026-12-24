@@ -20,11 +20,17 @@ type Param struct {
 
 type ActionCall struct {
 	Name string
-	Args map[string]string
+	Args map[string][]string
+}
+
+type Link struct {
+	URL    string
+	Author string
 }
 
 type Request struct {
 	History   []Turn
+	Links     []Link
 	Question  Turn
 	Mentioned bool
 	Catalog   []Action
@@ -37,10 +43,10 @@ type Result struct {
 }
 
 type modelResponse struct {
-	WorthResponse *bool              `json:"worthResponse"`
-	Acao          *string            `json:"acao"`
-	Parametros    map[string]*string `json:"parametros"`
-	Resposta      string             `json:"resposta"`
+	WorthResponse *bool               `json:"worthResponse"`
+	Acao          *string             `json:"acao"`
+	Parametros    map[string][]string `json:"parametros"`
+	Resposta      string              `json:"resposta"`
 }
 
 func responseSchema(req Request) orderedObject {
@@ -62,7 +68,7 @@ func responseSchema(req Request) orderedObject {
 			names = append(names, a.Name)
 			for _, p := range a.Params {
 				if _, seen := params[p.Name]; !seen {
-					params[p.Name] = map[string]any{"type": []string{"string", "null"}}
+					params[p.Name] = map[string]any{"type": []string{"array", "null"}, "items": map[string]any{"type": "string"}}
 					paramNames = append(paramNames, p.Name)
 				}
 			}
@@ -136,10 +142,12 @@ func parseResponse(raw string, req Request) (Result, error) {
 		if a.Name != *resp.Acao {
 			continue
 		}
-		call := &ActionCall{Name: a.Name, Args: map[string]string{}}
+		call := &ActionCall{Name: a.Name, Args: map[string][]string{}}
 		for _, p := range a.Params {
-			if v := resp.Parametros[p.Name]; v != nil && strings.TrimSpace(*v) != "" {
-				call.Args[p.Name] = strings.TrimSpace(*v)
+			for _, v := range resp.Parametros[p.Name] {
+				if v = strings.TrimSpace(v); v != "" {
+					call.Args[p.Name] = append(call.Args[p.Name], v)
+				}
 			}
 		}
 		res.Action = call

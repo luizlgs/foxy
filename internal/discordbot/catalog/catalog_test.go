@@ -1,9 +1,11 @@
 package catalog
 
 import (
+	"slices"
 	"testing"
 
 	"foxy/internal/discordbot/music"
+	"foxy/internal/ollama/agent"
 )
 
 func TestCatalogo(t *testing.T) {
@@ -61,5 +63,31 @@ func TestLastLink(t *testing.T) {
 		if got := LastLink(c.texts...); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTrustedLinks(t *testing.T) {
+	texts := []string{"https://youtu.be/a", "https://youtu.be/b"}
+	got := TrustedLinks([]string{"https://youtu.be/b", "https://youtu.be/inventado", "https://youtu.be/a"}, texts...)
+	if !slices.Equal(got, []string{"https://youtu.be/b", "https://youtu.be/a"}) {
+		t.Errorf("got %v, esperava b e a, nessa ordem e sem o inventado", got)
+	}
+}
+
+func TestRecentLinks(t *testing.T) {
+	got := RecentLinks([]agent.Turn{
+		{Author: "maria", Content: "toca https://youtu.be/a"},
+		{Author: "joao", Content: "https://youtu.be/b e https://youtu.be/c"},
+		{FromBot: true, Content: "Manda o link junto: `@Foxy toca https://music.youtube.com/watch?v=...`"},
+		{Author: "ana", Content: "olha https://example.com/x"},
+		{Author: "ana", Content: "https://youtu.be/a de novo"},
+	})
+	want := []agent.Link{
+		{URL: "https://youtu.be/a", Author: "ana, maria"},
+		{URL: "https://youtu.be/c", Author: "joao"},
+		{URL: "https://youtu.be/b", Author: "joao"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

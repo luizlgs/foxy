@@ -10,7 +10,9 @@ import (
 //go:embed prompt.md
 var promptText string
 
-var promptTemplate = template.Must(template.New("prompt.md").Parse(promptText))
+var promptTemplate = template.Must(template.New("prompt.md").Funcs(template.FuncMap{
+	"inc": func(i int) int { return i + 1 },
+}).Parse(promptText))
 
 func responsePrompt(req Request) (string, error) {
 	var sb strings.Builder

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -11,13 +12,13 @@ var testCatalog = []Action{
 	{
 		Name:        "tocar_musica",
 		Description: "Tocar uma música no canal de voz.",
-		Params:      []Param{{Name: "link", Description: "link do YouTube"}},
+		Params:      []Param{{Name: "links", Description: "links do YouTube"}},
 	},
 	{Name: "pular_musica", Description: "Pular a música atual."},
 }
 
 func TestAnswerComCatalogo(t *testing.T) {
-	f := &fakeLLM{reply: `{"worthResponse":true,"acao":"tocar_musica","parametros":{"link":" https://youtu.be/abc "},"resposta":"Bora!"}`}
+	f := &fakeLLM{reply: `{"worthResponse":true,"acao":"tocar_musica","parametros":{"links":[" https://youtu.be/abc ","https://youtu.be/def"]},"resposta":"Bora!"}`}
 	got, err := New(f, "persona", 1).Answer(context.Background(), Request{
 		Question:  Turn{Author: "maria", Content: "põe essa https://youtu.be/abc"},
 		Mentioned: true,
@@ -26,16 +27,32 @@ func TestAnswerComCatalogo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Reply != "Bora!" || got.Action == nil || got.Action.Name != "tocar_musica" || got.Action.Args["link"] != "https://youtu.be/abc" {
+	if got.Reply != "Bora!" || got.Action == nil || got.Action.Name != "tocar_musica" || !slices.Equal(got.Action.Args["links"], []string{"https://youtu.be/abc", "https://youtu.be/def"}) {
 		t.Fatalf("resultado = %+v (ação %+v)", got, got.Action)
 	}
-	if !strings.Contains(f.got[1].Content, "- tocar_musica: Tocar uma música no canal de voz. Parâmetros: link (link do YouTube).") {
+	if !strings.Contains(f.got[1].Content, "- tocar_musica: Tocar uma música no canal de voz. Parâmetros: links (links do YouTube).") {
 		t.Errorf("o catálogo deveria ir no prompt: %q", f.got[1].Content)
 	}
 }
 
+func TestAnswerListaLinksRecentes(t *testing.T) {
+	f := &fakeLLM{reply: `{"resposta":"oi","worthResponse":true,"acao":null,"parametros":null}`}
+	_, err := New(f, "", 1).Answer(context.Background(), Request{
+		Question:  Turn{Content: "oi"},
+		Mentioned: true,
+		Catalog:   testCatalog,
+		Links:     []Link{{URL: "https://youtu.be/b", Author: "joao"}, {URL: "https://youtu.be/a", Author: "maria"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "1. https://youtu.be/b (de joao)\n2. https://youtu.be/a (de maria)"; !strings.Contains(f.got[0].Content, want) {
+		t.Errorf("prompt sem a lista de links:\n%s", f.got[0].Content)
+	}
+}
+
 func TestAnswerSemAcao(t *testing.T) {
-	f := &fakeLLM{reply: `{"worthResponse":true,"acao":null,"parametros":{"link":null},"resposta":"Canberra!"}`}
+	f := &fakeLLM{reply: `{"worthResponse":true,"acao":null,"parametros":{"links":null},"resposta":"Canberra!"}`}
 	got, err := New(f, "", 1).Answer(context.Background(), Request{Question: Turn{Content: "capital da Austrália?"}, Mentioned: true, Catalog: testCatalog})
 	if err != nil || got.Action != nil || got.Reply != "Canberra!" {
 		t.Fatalf("got %+v, %v", got, err)
@@ -91,12 +108,12 @@ func TestParseDescartaOQueNaoEstaNoCatalogo(t *testing.T) {
 		t.Errorf("ação desconhecida: %+v, %v", got, err)
 	}
 
-	got, err = parseResponse(`{"acao":"pular_musica","parametros":{"link":"https://youtu.be/x"},"resposta":""}`, req)
+	got, err = parseResponse(`{"acao":"pular_musica","parametros":{"links":["https://youtu.be/x"]},"resposta":""}`, req)
 	if err != nil || got.Action == nil || len(got.Action.Args) != 0 {
 		t.Errorf("parâmetro extra: %+v, %v", got.Action, err)
 	}
-	got, _ = parseResponse(`{"acao":"tocar_musica","parametros":{"link":"  "},"resposta":""}`, req)
-	if _, ok := got.Action.Args["link"]; ok {
+	got, _ = parseResponse(`{"acao":"tocar_musica","parametros":{"links":["  "]},"resposta":""}`, req)
+	if _, ok := got.Action.Args["links"]; ok {
 		t.Error("link vazio deveria ser descartado")
 	}
 
@@ -119,7 +136,7 @@ func TestResponseSchema(t *testing.T) {
 	for _, want := range []string{
 		`"worthResponse":{"type":"boolean","enum":[true]}`,
 		`"enum":["tocar_musica","pular_musica",null]`,
-		`"link":{"type":["string","null"]}`,
+		`"links":{"items":{"type":"string"},"type":["array","null"]}`,
 		`"required":["resposta","worthResponse","acao","parametros"]`,
 	} {
 		if !strings.Contains(s, want) {
@@ -138,7 +155,7 @@ func TestResponseSchema(t *testing.T) {
 }
 
 func TestParametrosAceitaNull(t *testing.T) {
-	req := Request{Mentioned: true, Catalog: []Action{{Name: "tocar", Params: []Param{{Name: "link"}}}}}
+	req := Request{Mentioned: true, Catalog: []Action{{Name: "tocar", Params: []Param{{Name: "links"}}}}}
 
 	schema, err := json.Marshal(responseSchema(req))
 	if err != nil {

@@ -3,6 +3,8 @@ package mentions
 import (
 	"context"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +58,7 @@ func TestIntegrationCatalogo(t *testing.T) {
 		var name, link string
 		if res.Action != nil {
 			name = res.Action.Name
-			link = catalog.TrustedLink(res.Action.Args["link"], c.msg)
+			link = strings.Join(catalog.TrustedLinks(res.Action.Args["links"], c.msg), " ")
 		}
 		t.Logf("(%s) %q → ação=%q link=%q resposta=%q", time.Since(start).Round(time.Millisecond), c.msg, name, link, res.Reply)
 		if name != c.wantName || link != c.wantLink {
@@ -110,6 +112,7 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 		start := time.Now()
 		res, err := ai.Answer(ctx, agent.Request{
 			History:  c.history,
+			Links:    catalog.RecentLinks(c.history),
 			Question: agent.Turn{Author: c.author, Content: c.msg},
 			Catalog:  catalog.Actions(),
 		})
@@ -167,6 +170,10 @@ func TestIntegrationLinkDoHistorico(t *testing.T) {
 		{"@Foxy toca a última música que pediram", true, garota},
 		{"@Foxy https://youtu.be/nov333 toca essa depois", true, "https://youtu.be/nov333"},
 		{"@Foxy qual foi a última música que o joao pediu?", true, ""},
+		{"@Foxy coloca na fila as duas músicas que pediram antes", true, evidencias + " " + garota},
+		{"@Foxy bota essas pra gente: https://youtu.be/um1111 https://youtu.be/dois22 https://youtu.be/tres33", true, "https://youtu.be/um1111 https://youtu.be/dois22 https://youtu.be/tres33"},
+		{"@Foxy põe as 2 últimas músicas do canal", true, garota + " " + evidencias},
+		{"foxy, adiciona a do joao e a da maria na fila", false, garota + " " + evidencias},
 		{"foxy, toca Evidências outra vez", false, evidencias},
 		{"@Foxy toca Bohemian Rhapsody", true, ""},
 	}
@@ -174,6 +181,7 @@ func TestIntegrationLinkDoHistorico(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		res, err := ai.Answer(ctx, agent.Request{
 			History:   history,
+			Links:     catalog.RecentLinks(history),
 			Question:  agent.Turn{Author: "ana", Content: c.msg},
 			Mentioned: c.mentioned,
 			Catalog:   catalog.Actions(),
@@ -186,9 +194,17 @@ func TestIntegrationLinkDoHistorico(t *testing.T) {
 		var name, link string
 		if res.Action != nil {
 			name = res.Action.Name
-			link = catalog.TrustedLink(res.Action.Args["link"], append(userTexts(history), c.msg)...)
+			link = strings.Join(catalog.TrustedLinks(res.Action.Args["links"], append(userTexts(history), c.msg)...), " ")
 		}
 		t.Logf("%q → ação=%q link=%q resposta=%q", c.msg, name, link, res.Reply)
+		if strings.Contains(c.msg, "as duas músicas") || strings.Contains(c.msg, "as 2 últimas") {
+			got, want := strings.Fields(link), strings.Fields(c.wantLink)
+			slices.Sort(got)
+			slices.Sort(want)
+			if slices.Equal(got, want) {
+				link = c.wantLink
+			}
+		}
 		if link != c.wantLink || (c.wantLink != "" && name != "tocar_musica") {
 			t.Errorf("%q: ação=%q link=%q, esperava link=%q", c.msg, name, link, c.wantLink)
 		}

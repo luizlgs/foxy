@@ -70,11 +70,10 @@ func (a *Assistant) buildMessages(req Request) ([]client.Message, error) {
 	if a.skillsPrompt != "" {
 		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: a.skillsPrompt})
 	}
-	msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: prompt})
 	for _, t := range req.History {
 		msgs = append(msgs, toMessage(t))
 	}
-	return append(msgs, toMessage(req.Question)), nil
+	return append(msgs, client.Message{Role: client.RoleSystem, Content: prompt}, toMessage(req.Question)), nil
 }
 
 func toMessage(t Turn) client.Message {

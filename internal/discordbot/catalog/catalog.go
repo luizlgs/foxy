@@ -14,10 +14,10 @@ var musicCatalog = []catalogEntry{
 	{
 		action: agent.Action{
 			Name:        "tocar_musica",
-			Description: "Tocar uma música no canal de voz de quem pediu ou, se já houver uma tocando, pôr na fila (ex.: \"toca essa\", \"coloca pra gente ouvir\", \"toca essa depois\", \"adiciona na fila\", \"toca a última que fulano pediu\").",
+			Description: "Tocar uma ou mais músicas no canal de voz de quem pediu ou, se já houver uma tocando, pôr na fila (ex.: \"toca essa\", \"coloca pra gente ouvir\", \"toca essa depois\", \"adiciona na fila\", \"toca a última que fulano pediu\").",
 			Params: []agent.Param{{
-				Name:        "link",
-				Description: "o link do YouTube ou YouTube Music da música pedida: o da última mensagem ou, se ela não tiver link, o que alguém mandou antes na conversa para essa música; null se nenhum link for da música pedida",
+				Name:        "links",
+				Description: "lista com o link do YouTube ou YouTube Music de cada música pedida, na ordem em que devem tocar: os da última mensagem ou, se ela não tiver link, os que alguém mandou antes na conversa para essas músicas; só as músicas pedidas, normalmente uma; null se nenhum link for da música pedida",
 			}},
 		},
 		music: music.ActionPlay,
@@ -75,6 +75,45 @@ func TrustedLink(fromAI string, texts ...string) string {
 		}
 	}
 	return ""
+}
+
+func TrustedLinks(fromAI []string, texts ...string) []string {
+	var out []string
+	for _, link := range fromAI {
+		if trusted := TrustedLink(link, texts...); trusted != "" {
+			out = append(out, trusted)
+		}
+	}
+	return out
+}
+
+const maxRecentLinks = 20
+
+func RecentLinks(history []agent.Turn) []agent.Link {
+	var out []agent.Link
+	position := map[string]int{}
+	credited := map[agent.Link]bool{}
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].FromBot {
+			continue
+		}
+		found := music.FindURLs(history[i].Content)
+		for j := len(found) - 1; j >= 0; j-- {
+			url, err := music.NormalizeURL(found[j])
+			link := agent.Link{URL: url, Author: history[i].Author}
+			if err != nil || credited[link] {
+				continue
+			}
+			if at, seen := position[url]; seen {
+				out[at].Author += ", " + link.Author
+			} else if len(out) < maxRecentLinks {
+				position[url] = len(out)
+				out = append(out, link)
+			}
+			credited[link] = true
+		}
+	}
+	return out
 }
 
 func LastLink(texts ...string) string {

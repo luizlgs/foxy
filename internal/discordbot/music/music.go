@@ -10,9 +10,13 @@ import (
 	"time"
 
 	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/snowflake/v2"
 )
 
-const downloadTimeout = 3 * time.Minute
+const (
+	downloadTimeout = 3 * time.Minute
+	maxPerRequest   = 10
+)
 
 type Action int
 
@@ -33,32 +37,32 @@ var (
 	queueWords = map[string]bool{"fila": true, "queue": true}
 )
 
-func ParseAction(content string) (Action, string) {
+func ParseAction(content string) (Action, []string) {
 	fields := strings.Fields(mentionToken.ReplaceAllString(content, " "))
 	if len(fields) == 0 {
-		return ActionNone, ""
+		return ActionNone, nil
 	}
 	word := strings.ToLower(strings.TrimRight(fields[0], ",.!?:"))
 
 	switch {
 	case playWords[word]:
 		if urls := FindURLs(strings.Join(fields[1:], " ")); len(urls) > 0 {
-			return ActionPlay, urls[0]
+			return ActionPlay, urls
 		}
 		if len(fields) == 1 {
-			return ActionPlay, ""
+			return ActionPlay, nil
 		}
-		return ActionNone, ""
+		return ActionNone, nil
 	case len(fields) > 1:
-		return ActionNone, ""
+		return ActionNone, nil
 	case skipWords[word]:
-		return ActionSkip, ""
+		return ActionSkip, nil
 	case stopWords[word]:
-		return ActionStop, ""
+		return ActionStop, nil
 	case queueWords[word]:
-		return ActionQueue, ""
+		return ActionQueue, nil
 	}
-	return ActionNone, ""
+	return ActionNone, nil
 }
 
 type Commands struct {
@@ -67,10 +71,10 @@ type Commands struct {
 	Log        *slog.Logger
 }
 
-func (c *Commands) Handle(e *events.GuildMessageCreate, requester string, action Action, arg string) string {
+func (c *Commands) Handle(e *events.GuildMessageCreate, requester string, action Action, links []string) string {
 	switch action {
 	case ActionPlay:
-		return c.play(e, requester, arg)
+		return c.play(e, requester, links)
 
 	case ActionSkip:
 		t, err := c.Manager.Skip(e.GuildID)
@@ -91,13 +95,20 @@ func (c *Commands) Handle(e *events.GuildMessageCreate, requester string, action
 	return ""
 }
 
-func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) string {
-	if arg == "" {
+func (c *Commands) play(e *events.GuildMessageCreate, requester string, asked []string) string {
+	if len(asked) == 0 {
 		return "Manda o link junto: `@Foxy toca https://music.youtube.com/watch?v=...`"
 	}
-	link, err := NormalizeURL(arg)
-	if err != nil {
-		c.Log.Info("link recusado", "link", arg)
+	var links []string
+	for _, raw := range asked {
+		link, err := NormalizeURL(raw)
+		if err != nil {
+			c.Log.Info("link recusado", "link", raw)
+			continue
+		}
+		links = append(links, link)
+	}
+	if len(links) == 0 {
 		return "Esse link não rola 😕 Só aceito links do YouTube ou YouTube Music."
 	}
 
@@ -107,27 +118,77 @@ func (c *Commands) play(e *events.GuildMessageCreate, requester, arg string) str
 	}
 
 	log := c.Log.With("canal", e.ChannelID, "usuario", e.Message.Author.Username)
+	reply := c.addAll(e.GuildID, *vs.ChannelID, requester, links, log)
+	if refused := len(asked) - len(links); refused > 0 {
+		reply += fmt.Sprintf("\n😕 Ignorei %d link(s): só aceito YouTube ou YouTube Music.", refused)
+	}
+	return reply
+}
+
+func (c *Commands) addAll(guildID, channelID snowflake.ID, requester string, links []string, log *slog.Logger) string {
+	extra := 0
+	if len(links) > maxPerRequest {
+		extra = len(links) - maxPerRequest
+		links = links[:maxPerRequest]
+	}
+
+	var lines []string
+	added, tried := 0, 0
+	stopped := func() bool { return added > 0 && !c.Manager.Active(guildID) }
+	for _, link := range links {
+		if stopped() {
+			break
+		}
+		track, err := c.download(link, log)
+		if err != nil {
+			tried++
+			if len(links) == 1 {
+				return "Não consegui baixar essa música 😕 Ela pode ser privada, longa demais ou estar indisponível."
+			}
+			lines = append(lines, fmt.Sprintf("😕 Não consegui baixar: <%s>", link))
+			continue
+		}
+		if stopped() {
+			track.Cleanup()
+			break
+		}
+		track.RequestedBy = requester
+
+		pos, err := c.Manager.Enqueue(guildID, channelID, track)
+		if err != nil {
+			track.Cleanup()
+			log.Error("erro ao entrar no canal de voz", "canal_voz", channelID, "erro", err)
+			lines = append(lines, "Não consegui entrar no canal de voz 😕 Confere se eu tenho as permissões **Conectar** e **Falar**.")
+			return strings.Join(lines, "\n")
+		}
+		added++
+		tried++
+		if pos == 0 {
+			lines = append(lines, fmt.Sprintf("🎶 Tocando agora: **%s**", track.Title))
+		} else {
+			lines = append(lines, fmt.Sprintf("➕ Na fila (#%d): **%s**", pos, track.Title))
+		}
+	}
+	if tried < len(links) {
+		lines = append(lines, "⏹️ A música foi parada, então não adicionei o resto.")
+	}
+	if extra > 0 {
+		lines = append(lines, fmt.Sprintf("✋ Só adiciono %d por pedido, ficaram %d de fora.", maxPerRequest, extra))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (c *Commands) download(link string, log *slog.Logger) (Track, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 	defer cancel()
 	start := time.Now()
 	track, err := c.Downloader.Download(ctx, link)
 	if err != nil {
 		log.Error("erro ao baixar música", "link", link, "erro", err)
-		return "Não consegui baixar essa música 😕 Ela pode ser privada, longa demais ou estar indisponível."
+		return Track{}, err
 	}
-	track.RequestedBy = requester
 	log.Info("música baixada", "musica", track.Title, "duracao", time.Since(start).Round(time.Millisecond))
-
-	pos, err := c.Manager.Enqueue(e.GuildID, *vs.ChannelID, track)
-	if err != nil {
-		track.Cleanup()
-		log.Error("erro ao entrar no canal de voz", "canal_voz", *vs.ChannelID, "erro", err)
-		return "Não consegui entrar no canal de voz 😕 Confere se eu tenho as permissões **Conectar** e **Falar**."
-	}
-	if pos == 0 {
-		return fmt.Sprintf("🎶 Tocando agora: **%s**", track.Title)
-	}
-	return fmt.Sprintf("➕ Na fila (#%d): **%s**", pos, track.Title)
+	return track, nil
 }
 
 func formatQueue(current *Track, queue []Track) string {

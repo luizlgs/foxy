@@ -23,7 +23,7 @@
 - A resposta vem em JSON forçado por um JSON Schema (structured outputs do Ollama). A ação é sempre uma do catálogo ou `null`.
 
 **Música em canais de voz**
-- Toca links do YouTube e do YouTube Music no canal de voz de quem pediu.
+- Toca links do YouTube e do YouTube Music no canal de voz de quem pediu, um ou vários por pedido (até 10).
 - Mantém uma fila por servidor e aceita pular, parar e mostrar a fila.
 - Sai do canal depois de 2 minutos com a fila vazia. Se alguém o desconectar, descarta a fila e entra de novo no próximo pedido.
 - A voz usa criptografia de ponta a ponta (DAVE), obrigatória no Discord desde março de 2026.
@@ -42,6 +42,7 @@ internal/discordbot/           conexão com o Discord e registro de comandos
 internal/discordbot/commands/  slash commands (hoje nenhum)
 internal/discordbot/mentions/  responde quando marcam o bot (música ou IA) e às mensagens seguintes
 internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checagem dos links)
+internal/discordbot/history/   janela do histórico do canal, que descarta as mensagens antigas em blocos
 internal/discordbot/followup/  janela de mensagens lidas depois de uma menção (+4 por menção, até 10)
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
@@ -85,7 +86,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 | `OLLAMA_URL` | `http://localhost:11434` | Endereço do Ollama |
 | `OLLAMA_MODEL` | `gemma4:26b` | Modelo usado |
 | `OLLAMA_THINK` | `false` | Modo de raciocínio: respostas melhores, mas bem mais lentas |
-| `BOT_HISTORY` | `100` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga) |
+| `BOT_HISTORY` | `100` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga). A janela cresce até 20% a mais e aí descarta as mais antigas de uma vez: com 100, vai até 119 e volta a 100. Assim o Ollama reaproveita o que já leu e responde mais rápido |
 | `BOT_SKILLS_DIR` | `skills` | Pasta das skills |
 | `MUSIC_DIR` | pasta temporária do sistema | Onde as músicas ficam enquanto tocam |
 | `DEBUG` | (desligado) | Qualquer valor liga logs de debug |
@@ -99,7 +100,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 @Foxy fila                                         mostra o que está tocando e a fila
 ```
 
-Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem. Sem link, ele procura no histórico do canal: "@Foxy toca" usa o link mais recente que alguém mandou, e "@Foxy toca Evidências de novo" deixa a IA achar o link certo. "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
+Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem, e vários links entram na fila na ordem. Sem link, ele procura no histórico do canal: "@Foxy toca" usa o link mais recente que alguém mandou, e "@Foxy toca Evidências de novo" deixa a IA achar o link certo. Também dá para pedir várias de uma vez: "@Foxy põe as 3 últimas que pediram na fila". "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
 
 Para adicionar uma ação ao catálogo, inclua uma entrada em `internal/discordbot/catalog/catalog.go`. A IA decide pela **descrição**, então explique quando usar a ação e dê exemplos de frases.
 

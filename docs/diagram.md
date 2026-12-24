@@ -14,7 +14,7 @@ flowchart TD
     SEG -- "worthResponse true" --> ACAO
 
     FAST -- "não" --> HIST["Discord · API REST<br/>histórico do canal + digitando…"]
-    HIST --> AG["ollama/agent<br/>monta: skills + catálogo + histórico + mensagem"]
+    HIST --> AG["ollama/agent<br/>monta: skills + catálogo + links recentes + histórico + mensagem"]
     SK[("skills/*.md<br/>lidas ao iniciar")] -.-> AG
     AG --> CLI["ollama/client<br/>POST /api/chat com JSON Schema"]
     CLI --> OL["Ollama · gemma4<br/>na sua máquina"]
@@ -22,7 +22,7 @@ flowchart TD
     OL --> ACAO{"JSON devolvido:<br/>campo acao"}
 
     ACAO -- "null" --> TXT["Texto da IA<br/>campo resposta"]
-    ACAO -- "tocar_musica" --> LINK{"O link aparece<br/>nas mensagens?"}
+    ACAO -- "tocar_musica" --> LINK{"Os links aparecem<br/>nas mensagens?"}
     LINK -- "não" --> PEDE["Pede o link"]
     ACAO -- "pular · parar · fila" --> MUS
     LINK -- "sim" --> MUS
@@ -40,7 +40,7 @@ flowchart TD
     OUT -. "se foi menção: abre +4 na janela" .-> JAN
 ```
 
-Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e devolve um JSON com o texto da resposta, o `worthResponse` e a ação pedida (ou `null`).
+Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e uma lista dos links recentes do canal, e devolve um JSON com o texto da resposta, o `worthResponse` e a ação pedida (ou `null`).
 
 Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 4 mensagens mesmo sem ser marcado (cada menção soma mais 4, até 10). Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele. Se for, ele responde ou executa a ação pedida, como faria se fosse marcado. O atalho do formato exato não vale aqui: sem marcação, toda mensagem passa pela IA.
 

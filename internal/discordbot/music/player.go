@@ -96,6 +96,11 @@ func (m *Manager) Queue(guildID snowflake.ID) (*Track, []Track) {
 	return p.snapshot()
 }
 
+func (m *Manager) Active(guildID snowflake.ID) bool {
+	p := m.get(guildID)
+	return p != nil && !p.isStopping()
+}
+
 func (m *Manager) CheckConnection(guildID snowflake.ID) {
 	p := m.get(guildID)
 	if p == nil || m.alive(guildID, p.conn) {
@@ -198,6 +203,7 @@ type guildPlayer struct {
 	stream   Stream
 	stopping bool
 	connLost bool
+	opening  bool
 
 	wake   chan struct{}
 	exited chan struct{}
@@ -211,7 +217,7 @@ func (p *guildPlayer) enqueue(t Track) (int, bool) {
 	}
 	p.queue = append(p.queue, t)
 	pos := len(p.queue)
-	if p.current == nil {
+	if p.current == nil && !p.opening {
 		pos--
 	}
 	p.signal()
@@ -312,6 +318,7 @@ func (p *guildPlayer) next() (Track, bool) {
 		if len(p.queue) > 0 {
 			t := p.queue[0]
 			p.queue = p.queue[1:]
+			p.opening = true
 			p.mu.Unlock()
 			return t, true
 		}
@@ -334,6 +341,9 @@ func (p *guildPlayer) play(t Track) {
 
 	stream, err := p.streams(t.Path)
 	if err != nil {
+		p.mu.Lock()
+		p.opening = false
+		p.mu.Unlock()
 		p.log.Error("erro ao abrir a música", "musica", t.Title, "erro", err)
 		return
 	}
@@ -344,7 +354,7 @@ func (p *guildPlayer) play(t Track) {
 		stream.Close()
 		return
 	}
-	p.current, p.stream = &t, stream
+	p.current, p.stream, p.opening = &t, stream, false
 	p.mu.Unlock()
 
 	p.log.Info("tocando", "musica", t.Title, "pedido_por", t.RequestedBy)

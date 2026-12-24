@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,26 +20,28 @@ import (
 
 	"foxy/internal/discordbot/catalog"
 	"foxy/internal/discordbot/followup"
+	"foxy/internal/discordbot/history"
 	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
 )
 
 const (
 	mentionTimeout = 2 * time.Minute
+	maxPerFetch    = 100
 	fallbackReply  = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
 	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
 )
 
 type Handler struct {
-	ai          *agent.Assistant
-	music       *music.Commands
-	historySize int
-	followUps   *followup.Window
-	log         *slog.Logger
+	ai        *agent.Assistant
+	music     *music.Commands
+	history   *history.Window
+	followUps *followup.Window
+	log       *slog.Logger
 }
 
 func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
-	return &Handler{ai: ai, music: musicCmds, historySize: historySize, followUps: followup.New(), log: log}
+	return &Handler{ai: ai, music: musicCmds, history: history.New(historySize), followUps: followup.New(), log: log}
 }
 
 func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
@@ -82,13 +85,15 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 		return
 	}
 
-	if action, arg := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
+	if action, links := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
 		stopTyping := keepTyping(client, m.ChannelID)
-		if action == music.ActionPlay && arg == "" {
-			arg = catalog.LastLink(userTexts(b.channelHistory(client, m, botID, log))...)
-			log.Debug("pedido sem link: procurando no histórico", "link", arg)
+		if action == music.ActionPlay && len(links) == 0 {
+			if last := catalog.LastLink(userTexts(b.channelHistory(client, m, botID, log))...); last != "" {
+				links = []string{last}
+			}
+			log.Debug("pedido sem link: procurando no histórico", "links", links)
 		}
-		reply := b.music.Handle(e, authorName(m), action, arg)
+		reply := b.music.Handle(e, authorName(m), action, links)
 		stopTyping()
 		b.replyToMention(client, m, reply, log)
 		return
@@ -110,6 +115,7 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 		Question:  question,
 		Mentioned: true,
 		Catalog:   b.actions(),
+		Links:     catalog.RecentLinks(history),
 	})
 	answer := res.Reply
 	switch {
@@ -165,6 +171,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		Question:  toTurn(m, botID),
 		Mentioned: false,
 		Catalog:   b.actions(),
+		Links:     catalog.RecentLinks(history),
 	})
 	stopTyping()
 	if err != nil {
@@ -245,17 +252,18 @@ func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, hist
 		return res.Reply
 	}
 
-	var arg string
+	var links []string
 	if action == music.ActionPlay {
 		texts := append(userTexts(history), e.Message.Content)
-		arg = catalog.TrustedLink(res.Action.Args["link"], texts...)
-		if arg == "" && res.Action.Args["link"] != "" {
-			log.Warn("IA devolveu um link que não está nas mensagens; ignorado", "link", res.Action.Args["link"])
+		asked := res.Action.Args["links"]
+		links = catalog.TrustedLinks(asked, texts...)
+		if len(links) < len(asked) {
+			log.Warn("IA devolveu links que não estão nas mensagens; ignorados", "links", asked, "aceitos", links)
 		}
 	}
 
-	log.Info("IA pediu ação do catálogo", "acao", res.Action.Name, "link", arg)
-	return b.music.Handle(e, authorName(e.Message), action, arg)
+	log.Info("IA pediu ação do catálogo", "acao", res.Action.Name, "links", links)
+	return b.music.Handle(e, authorName(e.Message), action, links)
 }
 
 func userTexts(history []agent.Turn) []string {
@@ -288,21 +296,36 @@ func sendReply(client rest.Rest, m discord.Message, content string, log *slog.Lo
 }
 
 func (b *Handler) channelHistory(client rest.Rest, m discord.Message, botID snowflake.ID, log *slog.Logger) []agent.Turn {
-	if b.historySize == 0 {
+	if b.history.Size() == 0 {
 		return nil
 	}
-	msgs, err := client.GetMessages(m.ChannelID, 0, m.ID, 0, b.historySize)
+	limit := b.history.Limit()
+	page := min(limit, maxPerFetch)
+	msgs, err := client.GetMessages(m.ChannelID, 0, m.ID, 0, page)
 	if err != nil {
 		log.Warn("não consegui ler o histórico do canal", "erro", err)
 		return nil
 	}
+	if len(msgs) == page && limit > page && !b.history.Covers(m.ChannelID, msgs[page-1].ID) {
+		older, err := client.GetMessages(m.ChannelID, 0, msgs[page-1].ID, 0, limit-page)
+		if err != nil {
+			log.Warn("não consegui ler o começo do histórico do canal", "erro", err)
+		}
+		msgs = append(msgs, older...)
+	}
+	slices.Reverse(msgs)
+
+	ids := make([]snowflake.ID, len(msgs))
+	for i, msg := range msgs {
+		ids[i] = msg.ID
+	}
+	msgs = msgs[b.history.Cut(m.ChannelID, ids):]
 
 	turns := make([]agent.Turn, 0, len(msgs))
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Content == "" {
-			continue
+	for _, msg := range msgs {
+		if msg.Content != "" {
+			turns = append(turns, toTurn(msg, botID))
 		}
-		turns = append(turns, toTurn(msgs[i], botID))
 	}
 	return turns
 }

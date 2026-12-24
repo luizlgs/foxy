@@ -42,17 +42,17 @@ func TestAnswerBuildsConversation(t *testing.T) {
 	if f.got[0] != (client.Message{Role: client.RoleSystem, Content: "persona"}) {
 		t.Errorf("msg 0 = %+v", f.got[0])
 	}
-	if f.got[1].Role != client.RoleSystem || !strings.Contains(f.got[1].Content, "# Contrato da resposta") {
-		t.Errorf("msg 1 deveria explicar o formato: %+v", f.got[1])
+	if f.got[3].Role != client.RoleSystem || !strings.Contains(f.got[3].Content, "# Contrato da resposta") {
+		t.Errorf("as instruções deveriam vir depois do histórico, para o cache do modelo valer: %+v", f.got[3])
 	}
-	want := []client.Message{
-		{Role: client.RoleUser, Content: "joao: que horas é o jogo?"},
-		{Role: client.RoleAssistant, Content: "21h"},
-		{Role: client.RoleUser, Content: "maria: valeu"},
+	want := map[int]client.Message{
+		1: {Role: client.RoleUser, Content: "joao: que horas é o jogo?"},
+		2: {Role: client.RoleAssistant, Content: "21h"},
+		4: {Role: client.RoleUser, Content: "maria: valeu"},
 	}
 	for i, w := range want {
-		if f.got[i+2] != w {
-			t.Errorf("msg %d = %+v, want %+v", i+2, f.got[i+2], w)
+		if f.got[i] != w {
+			t.Errorf("msg %d = %+v, want %+v", i, f.got[i], w)
 		}
 	}
 	if f.format == nil {

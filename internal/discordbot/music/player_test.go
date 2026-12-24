@@ -201,9 +201,7 @@ func TestFilaTocaEmOrdem(t *testing.T) {
 	if h.connCount() != 1 {
 		t.Errorf("abriu %d conexões, esperava 1", h.connCount())
 	}
-	if n := h.conn(0).providerCount(); n != 2 {
-		t.Errorf("SetOpusFrameProvider chamado %d vezes, esperava 2", n)
-	}
+	waitFor(t, "SetOpusFrameProvider ser chamado 2 vezes", func() bool { return h.conn(0).providerCount() == 2 })
 }
 
 func TestPular(t *testing.T) {
