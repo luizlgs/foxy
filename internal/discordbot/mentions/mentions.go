@@ -84,6 +84,10 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 
 	if action, arg := music.ParseAction(m.Content); b.music != nil && action != music.ActionNone {
 		stopTyping := keepTyping(client, m.ChannelID)
+		if action == music.ActionPlay && arg == "" {
+			arg = catalog.LastLink(userTexts(b.channelHistory(client, m, botID, log))...)
+			log.Debug("pedido sem link: procurando no histórico", "link", arg)
+		}
 		reply := b.music.Handle(e, authorName(m), action, arg)
 		stopTyping()
 		b.replyToMention(client, m, reply, log)
@@ -243,10 +247,7 @@ func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, hist
 
 	var arg string
 	if action == music.ActionPlay {
-		texts := []string{e.Message.Content}
-		for _, t := range history {
-			texts = append(texts, t.Content)
-		}
+		texts := append(userTexts(history), e.Message.Content)
 		arg = catalog.TrustedLink(res.Action.Args["link"], texts...)
 		if arg == "" && res.Action.Args["link"] != "" {
 			log.Warn("IA devolveu um link que não está nas mensagens; ignorado", "link", res.Action.Args["link"])
@@ -255,6 +256,16 @@ func (b *Handler) runAction(e *events.GuildMessageCreate, res agent.Result, hist
 
 	log.Info("IA pediu ação do catálogo", "acao", res.Action.Name, "link", arg)
 	return b.music.Handle(e, authorName(e.Message), action, arg)
+}
+
+func userTexts(history []agent.Turn) []string {
+	texts := make([]string, 0, len(history)+1)
+	for _, t := range history {
+		if !t.FromBot {
+			texts = append(texts, t.Content)
+		}
+	}
+	return texts
 }
 
 func sendReply(client rest.Rest, m discord.Message, content string, log *slog.Logger) error {

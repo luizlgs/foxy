@@ -42,7 +42,11 @@ func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
 		return Result{}, ctx.Err()
 	}
 
-	raw, err := a.llm.Chat(ctx, a.buildMessages(req), responseSchema(req))
+	msgs, err := a.buildMessages(req)
+	if err != nil {
+		return Result{}, err
+	}
+	raw, err := a.llm.Chat(ctx, msgs, responseSchema(req))
 	if err != nil {
 		return Result{}, err
 	}
@@ -57,16 +61,20 @@ func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
 	return res, nil
 }
 
-func (a *Assistant) buildMessages(req Request) []client.Message {
+func (a *Assistant) buildMessages(req Request) ([]client.Message, error) {
+	prompt, err := responsePrompt(req)
+	if err != nil {
+		return nil, err
+	}
 	msgs := make([]client.Message, 0, len(req.History)+3)
 	if a.skillsPrompt != "" {
 		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: a.skillsPrompt})
 	}
-	msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: responsePrompt(req)})
+	msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: prompt})
 	for _, t := range req.History {
 		msgs = append(msgs, toMessage(t))
 	}
-	return append(msgs, toMessage(req.Question))
+	return append(msgs, toMessage(req.Question)), nil
 }
 
 func toMessage(t Turn) client.Message {

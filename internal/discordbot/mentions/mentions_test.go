@@ -1,6 +1,8 @@
 package mentions
 
 import (
+	"foxy/internal/discordbot/catalog"
+	"foxy/internal/ollama/agent"
 	"testing"
 
 	"github.com/disgoorg/disgo/discord"
@@ -146,5 +148,15 @@ func TestContainsName(t *testing.T) {
 	}
 	if containsName("foxy", "", "  ") {
 		t.Error("nome vazio não deveria casar com nada")
+	}
+}
+
+func TestLinkDoHistoricoIgnoraOBot(t *testing.T) {
+	history := []agent.Turn{
+		{Author: "maria", Content: "@Foxy toca https://youtu.be/abc"},
+		{FromBot: true, Content: "Manda o link junto: `@Foxy toca https://music.youtube.com/watch?v=...`"},
+	}
+	if got := catalog.LastLink(userTexts(history)...); got != "https://youtu.be/abc" {
+		t.Errorf("got %q, esperava o link da maria", got)
 	}
 }

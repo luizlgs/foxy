@@ -42,7 +42,7 @@ func TestAnswerBuildsConversation(t *testing.T) {
 	if f.got[0] != (client.Message{Role: client.RoleSystem, Content: "persona"}) {
 		t.Errorf("msg 0 = %+v", f.got[0])
 	}
-	if f.got[1].Role != client.RoleSystem || !strings.Contains(f.got[1].Content, "# Formato da resposta") {
+	if f.got[1].Role != client.RoleSystem || !strings.Contains(f.got[1].Content, "# Contrato da resposta") {
 		t.Errorf("msg 1 deveria explicar o formato: %+v", f.got[1])
 	}
 	want := []client.Message{

@@ -43,51 +43,6 @@ type modelResponse struct {
 	Resposta      string             `json:"resposta"`
 }
 
-func responsePrompt(req Request) string {
-	var sb strings.Builder
-	sb.WriteString("# Formato da resposta\n\n")
-	sb.WriteString("Responda sempre em JSON com os campos:\n\n")
-	sb.WriteString("- \"resposta\": o que você diria ao usuário.\n")
-	sb.WriteString("- \"worthResponse\": se você deve responder a última mensagem.\n")
-	if len(req.Catalog) > 0 {
-		sb.WriteString("- \"acao\": o nome de uma ação do catálogo abaixo, ou null.\n")
-		sb.WriteString("- \"parametros\": os valores que a ação precisa, tirados das mensagens; null no que não se aplica. Nunca invente valores (links, nomes...).\n")
-	}
-	sb.WriteString("\n")
-
-	if req.Mentioned {
-		sb.WriteString("Você foi marcado na última mensagem, então \"worthResponse\" é sempre true.\n")
-	} else {
-		sb.WriteString("A última mensagem NÃO te marcou: ela chegou logo depois de você conversar neste canal. ")
-		sb.WriteString("Use \"worthResponse\": true só se ela for direcionada a você: fala com você, responde ou comenta algo que você disse, te faz uma pergunta ou cita seu nome. ")
-		sb.WriteString("Se for conversa entre outras pessoas, use false e deixe \"resposta\" vazia. ")
-		if len(req.Catalog) > 0 {
-			sb.WriteString("Um pedido claro de uma ação do catálogo também é direcionado a você, mesmo sem citar seu nome. ")
-			sb.WriteString("Comentários sobre música e pedidos já atendidos no histórico não são um novo pedido: \"acao\": null.\n")
-		}
-	}
-
-	if len(req.Catalog) > 0 {
-		sb.WriteString("\n# Catálogo de ações\n\n")
-		sb.WriteString("Além de conversar, você pode executar as ações abaixo. ")
-		sb.WriteString("Preencha \"acao\" só se a ÚLTIMA mensagem pedir claramente uma delas. ")
-		sb.WriteString("Perguntas, conversa e pedidos que não estão na lista: \"acao\": null.\n\n")
-		sb.WriteString("Ações:\n")
-		for _, a := range req.Catalog {
-			fmt.Fprintf(&sb, "- %s: %s", a.Name, a.Description)
-			if len(a.Params) > 0 {
-				params := make([]string, len(a.Params))
-				for i, p := range a.Params {
-					params[i] = fmt.Sprintf("%s (%s)", p.Name, p.Description)
-				}
-				fmt.Fprintf(&sb, " Parâmetros: %s.", strings.Join(params, "; "))
-			}
-			sb.WriteString("\n")
-		}
-	}
-	return strings.TrimSpace(sb.String())
-}
-
 func responseSchema(req Request) orderedObject {
 	worth := orderedObject{{"type", "boolean"}}
 	if req.Mentioned {

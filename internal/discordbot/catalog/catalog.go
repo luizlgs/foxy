@@ -14,10 +14,10 @@ var musicCatalog = []catalogEntry{
 	{
 		action: agent.Action{
 			Name:        "tocar_musica",
-			Description: "Tocar uma música no canal de voz de quem pediu (ex.: \"toca essa\", \"coloca pra gente ouvir\", \"bota um som\").",
+			Description: "Tocar uma música no canal de voz de quem pediu ou, se já houver uma tocando, pôr na fila (ex.: \"toca essa\", \"coloca pra gente ouvir\", \"toca essa depois\", \"adiciona na fila\", \"toca a última que fulano pediu\").",
 			Params: []agent.Param{{
 				Name:        "link",
-				Description: "o link do YouTube ou YouTube Music que aparece nas mensagens; null se não houver link",
+				Description: "o link do YouTube ou YouTube Music da música pedida: o da última mensagem ou, se ela não tiver link, o que alguém mandou antes na conversa para essa música; null se nenhum link for da música pedida",
 			}},
 		},
 		music: music.ActionPlay,
@@ -71,6 +71,17 @@ func TrustedLink(fromAI string, texts ...string) string {
 		for _, found := range music.FindURLs(text) {
 			if got, err := music.NormalizeURL(found); err == nil && got == want {
 				return got
+			}
+		}
+	}
+	return ""
+}
+
+func LastLink(texts ...string) string {
+	for i := len(texts) - 1; i >= 0; i-- {
+		for _, found := range music.FindURLs(texts[i]) {
+			if link, err := music.NormalizeURL(found); err == nil {
+				return link
 			}
 		}
 	}

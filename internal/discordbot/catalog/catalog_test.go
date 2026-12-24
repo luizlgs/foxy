@@ -45,3 +45,21 @@ func TestTrustedLink(t *testing.T) {
 		}
 	}
 }
+
+func TestLastLink(t *testing.T) {
+	cases := []struct {
+		name  string
+		texts []string
+		want  string
+	}{
+		{"o mais recente", []string{"https://youtu.be/antigo", "toca <https://youtu.be/novo>", "kkkk"}, "https://youtu.be/novo"},
+		{"ignora outros sites", []string{"https://youtu.be/abc", "olha https://example.com/x"}, "https://youtu.be/abc"},
+		{"sem link", []string{"oi", "tudo bem?"}, ""},
+		{"vazio", nil, ""},
+	}
+	for _, c := range cases {
+		if got := LastLink(c.texts...); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

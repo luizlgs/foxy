@@ -45,7 +45,7 @@ internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checa
 internal/discordbot/followup/  janela de mensagens lidas depois de uma menção (+4 por menção, até 10)
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
-internal/ollama/agent/         monta a conversa (skills + histórico + catálogo) e limita concorrência
+internal/ollama/agent/         monta a conversa (skills + histórico + catálogo) e limita concorrência; prompt.md tem as instruções fixas
 skills/                        skills em .md: personalidade e regras da IA
 assets/                        imagens do README
 docs/                          documentação: diagrama, bibliotecas e skills
@@ -99,7 +99,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 @Foxy fila                                         mostra o que está tocando e a fila
 ```
 
-Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem. "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
+Também funciona com pedidos livres ("@Foxy bota esse som aí <link>"). O link pode estar em qualquer lugar da mensagem. Sem link, ele procura no histórico do canal: "@Foxy toca" usa o link mais recente que alguém mandou, e "@Foxy toca Evidências de novo" deixa a IA achar o link certo. "pula", "para" e "fila" só são comandos quando vêm sozinhos: "@Foxy para de falar" vai para a IA.
 
 Para adicionar uma ação ao catálogo, inclua uma entrada em `internal/discordbot/catalog/catalog.go`. A IA decide pela **descrição**, então explique quando usar a ação e dê exemplos de frases.
 

@@ -131,3 +131,66 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationLinkDoHistorico(t *testing.T) {
+	if os.Getenv("OLLAMA_INTEGRATION") == "" {
+		t.Skip("defina OLLAMA_INTEGRATION=1 para rodar")
+	}
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		model = "gemma4:26b"
+	}
+	skills, err := config.LoadSkills("../../../skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := agent.New(client.New("http://localhost:11434", model, false), skills.Prompt, 1)
+
+	const evidencias, garota = "https://youtu.be/evd111", "https://youtu.be/grt222"
+	history := []agent.Turn{
+		{Author: "maria", Content: "@Foxy toca " + evidencias},
+		{FromBot: true, Content: "🎶 Tocando agora: **Evidências**"},
+		{Author: "joao", Content: "@Foxy toca " + garota},
+		{FromBot: true, Content: "➕ Na fila (#1): **Garota de Ipanema**"},
+		{Author: "ana", Content: "boa demais"},
+		{Author: "ana", Content: "@Foxy toca aquela de antes"},
+		{FromBot: true, Content: "Não tenho memória de qual foi, manda o link aí!"},
+	}
+	cases := []struct {
+		msg       string
+		mentioned bool
+		wantLink  string
+	}{
+		{"@Foxy toca Evidências de novo", true, evidencias},
+		{"@Foxy toca a que o joao pediu", true, garota},
+		{"@Foxy toca a última que o joao pediu", true, garota},
+		{"@Foxy toca a última música que pediram", true, garota},
+		{"@Foxy https://youtu.be/nov333 toca essa depois", true, "https://youtu.be/nov333"},
+		{"@Foxy qual foi a última música que o joao pediu?", true, ""},
+		{"foxy, toca Evidências outra vez", false, evidencias},
+		{"@Foxy toca Bohemian Rhapsody", true, ""},
+	}
+	for _, c := range cases {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		res, err := ai.Answer(ctx, agent.Request{
+			History:   history,
+			Question:  agent.Turn{Author: "ana", Content: c.msg},
+			Mentioned: c.mentioned,
+			Catalog:   catalog.Actions(),
+		})
+		cancel()
+		if err != nil {
+			t.Errorf("%q: %v", c.msg, err)
+			continue
+		}
+		var name, link string
+		if res.Action != nil {
+			name = res.Action.Name
+			link = catalog.TrustedLink(res.Action.Args["link"], append(userTexts(history), c.msg)...)
+		}
+		t.Logf("%q → ação=%q link=%q resposta=%q", c.msg, name, link, res.Reply)
+		if link != c.wantLink || (c.wantLink != "" && name != "tocar_musica") {
+			t.Errorf("%q: ação=%q link=%q, esperava link=%q", c.msg, name, link, c.wantLink)
+		}
+	}
+}
