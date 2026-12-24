@@ -170,3 +170,24 @@ func TestParametrosAceitaNull(t *testing.T) {
 		t.Errorf("res = %+v, err = %v", res, err)
 	}
 }
+
+func TestPromptQuandoCitamONome(t *testing.T) {
+	const aviso = "Ela cita seu nome, mas isso não basta"
+	for _, c := range []struct {
+		name string
+		req  Request
+		want bool
+	}{
+		{"citou o nome", Request{Named: true, Catalog: testCatalog}, true},
+		{"mensagem seguinte", Request{Catalog: testCatalog}, false},
+		{"marcou", Request{Mentioned: true, Named: true, Catalog: testCatalog}, false},
+	} {
+		got, err := responsePrompt(c.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(got, aviso) != c.want {
+			t.Errorf("%s: aviso no prompt = %v, esperava %v", c.name, !c.want, c.want)
+		}
+	}
+}

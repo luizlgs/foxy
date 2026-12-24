@@ -7,9 +7,9 @@ flowchart TD
     U(["Mensagem num canal"]) --> GW["Discord · Gateway<br/>evento MESSAGE_CREATE"]
     GW --> MEN{"discordbot/mentions<br/>marca o bot?<br/>@Foxy ou o cargo"}
     MEN -- "sim" --> FAST{"Formato exato?<br/>toca + link · pula · para · fila"}
-    MEN -- "não" --> JAN{"Janela aberta no canal?<br/>até 4 mensagens após<br/>cada resposta, máx. 10"}
+    MEN -- "não" --> JAN{"Cita o nome dele ou<br/>janela aberta no canal?<br/>até 10 mensagens após<br/>cada resposta, máx. 15"}
     JAN -- "não" --> IGN["Ignora"]
-    JAN -- "sim, consome 1" --> SEG["ollama/agent com catálogo<br/>a mensagem é para o bot?"]
+    JAN -- "sim" --> SEG["ollama/agent com catálogo<br/>a mensagem é para o bot?"]
     SEG -- "worthResponse false" --> IGN
     SEG -- "worthResponse true" --> ACAO
 
@@ -37,11 +37,11 @@ flowchart TD
     PEDE --> OUT
     ST --> OUT
     OUT["Discord · API REST<br/>responde à mensagem"]
-    OUT -. "se foi menção: abre +4 na janela" .-> JAN
+    OUT -. "se foi menção: abre +10 na janela" .-> JAN
 ```
 
 Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e uma lista dos links recentes do canal, e devolve um JSON com o texto da resposta, o `worthResponse` e a ação pedida (ou `null`).
 
-Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 4 mensagens mesmo sem ser marcado (cada menção soma mais 4, até 10). Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele. Se for, ele responde ou executa a ação pedida, como faria se fosse marcado. O atalho do formato exato não vale aqui: sem marcação, toda mensagem passa pela IA.
+Depois de responder a uma menção, o bot abre uma "janela" no canal: lê as próximas 10 mensagens mesmo sem ser marcado (cada menção soma mais 10, até o teto de 15). Mensagens que citam o nome do bot são lidas mesmo com a janela fechada. Para cada uma, a IA decide pelo `worthResponse` se a mensagem é para ele; falar *sobre* ele não conta. Se for, ele responde ou executa a ação pedida, como faria se fosse marcado. O atalho do formato exato não vale aqui: sem marcação, toda mensagem passa pela IA.
 
 [← Voltar para o README](../README.md)

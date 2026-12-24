@@ -33,6 +33,7 @@ type Request struct {
 	Links     []Link
 	Question  Turn
 	Mentioned bool
+	Named     bool
 	Catalog   []Action
 }
 

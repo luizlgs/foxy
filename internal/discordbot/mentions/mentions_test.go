@@ -2,6 +2,7 @@ package mentions
 
 import (
 	"foxy/internal/discordbot/catalog"
+	"foxy/internal/discordbot/followup"
 	"foxy/internal/ollama/agent"
 	"testing"
 
@@ -158,5 +159,24 @@ func TestLinkDoHistoricoIgnoraOBot(t *testing.T) {
 	}
 	if got := catalog.LastLink(userTexts(history)...); got != "https://youtu.be/abc" {
 		t.Errorf("got %q, esperava o link da maria", got)
+	}
+}
+
+func TestLeMensagemSemMencao(t *testing.T) {
+	b := &Handler{followUps: followup.New()}
+	const canal snowflake.ID = 10
+	if b.reads(canal, false) {
+		t.Error("fora da janela e sem o nome, deveria ignorar")
+	}
+	if !b.reads(canal, true) {
+		t.Error("com o nome, deveria ler mesmo fora da janela")
+	}
+	b.followUps.Grant(canal)
+	left := b.followUps.Left(canal)
+	if !b.reads(canal, false) || !b.reads(canal, true) {
+		t.Error("dentro da janela, deveria ler")
+	}
+	if got := b.followUps.Left(canal); got != left-2 {
+		t.Errorf("restantes = %d, esperava %d", got, left-2)
 	}
 }

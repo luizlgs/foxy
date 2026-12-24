@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	PerMention = 4
-	Max        = 10
+	PerMention = 10
+	Max        = 15
 )
 
 type Window struct {

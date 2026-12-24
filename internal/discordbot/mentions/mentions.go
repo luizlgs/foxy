@@ -57,14 +57,19 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		b.handleMention(e, botID, botRoles)
 		return
 	}
-	if b.followUps.Take(m.ChannelID) {
-		b.handleFollowUp(e, botID)
+	named := containsName(m.Content, botNames(e.Client())...)
+	if b.reads(m.ChannelID, named) {
+		b.handleFollowUp(e, botID, named)
 		return
 	}
-	b.log.Debug("mensagem ignorada: não marca o bot",
+	b.log.Debug("mensagem ignorada: não marca nem cita o bot",
 		"canal", m.ChannelID, "usuario", m.Author.Username,
 		"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
 		"tamanho_texto", len(m.Content))
+}
+
+func (b *Handler) reads(channelID snowflake.ID, named bool) bool {
+	return b.followUps.Take(channelID) || named
 }
 
 func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID, botRoles []discord.Role) {
@@ -142,7 +147,7 @@ func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content st
 	return true
 }
 
-func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID) {
+func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID, named bool) {
 	m := e.Message
 	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.Left(m.ChannelID))
 	defer func() {
@@ -160,7 +165,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 	start := time.Now()
 	client := e.Client().Rest
 	stopTyping := func() {}
-	if containsName(m.Content, botNames(e.Client())...) {
+	if named {
 		stopTyping = keepTyping(client, m.ChannelID)
 	}
 	defer stopTyping()
@@ -170,6 +175,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		History:   history,
 		Question:  toTurn(m, botID),
 		Mentioned: false,
+		Named:     named,
 		Catalog:   b.actions(),
 		Links:     catalog.RecentLinks(history),
 	})
@@ -195,7 +201,7 @@ func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.I
 		log.Error("erro ao enviar resposta", "erro", err)
 		return
 	}
-	log.Info("respondeu mensagem seguinte (sem menção)", "duracao", time.Since(start).Round(time.Millisecond))
+	log.Info("respondeu mensagem sem menção", "citou_nome", named, "duracao", time.Since(start).Round(time.Millisecond))
 }
 
 func botNames(c *dbot.Client) []string {

@@ -114,6 +114,7 @@ func TestIntegrationMensagensSeguintes(t *testing.T) {
 			History:  c.history,
 			Links:    catalog.RecentLinks(c.history),
 			Question: agent.Turn{Author: c.author, Content: c.msg},
+			Named:    containsName(c.msg, "Foxy"),
 			Catalog:  catalog.Actions(),
 		})
 		cancel()
@@ -207,6 +208,66 @@ func TestIntegrationLinkDoHistorico(t *testing.T) {
 		}
 		if link != c.wantLink || (c.wantLink != "" && name != "tocar_musica") {
 			t.Errorf("%q: ação=%q link=%q, esperava link=%q", c.msg, name, link, c.wantLink)
+		}
+	}
+}
+
+func TestIntegrationCitamONome(t *testing.T) {
+	if os.Getenv("OLLAMA_INTEGRATION") == "" {
+		t.Skip("defina OLLAMA_INTEGRATION=1 para rodar")
+	}
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		model = "gemma4:26b"
+	}
+	skills, err := config.LoadSkills("../../../skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := agent.New(client.New("http://localhost:11434", model, false), skills.Prompt, 1)
+
+	history := []agent.Turn{
+		{Author: "maria", Content: "alguém vai jogar hoje?"},
+		{Author: "joao", Content: "toca essa depois https://youtu.be/abc"},
+		{Author: "ana", Content: "eu vou, umas nove"},
+	}
+	cases := []struct {
+		msg        string
+		want       bool
+		wantAction string
+	}{
+		{"foxy, qual a capital da Austrália?", true, ""},
+		{"bom dia foxy", true, ""},
+		{"o que você acha disso, foxy?", true, ""},
+		{"foxy toca https://youtu.be/xyz", true, "tocar_musica"},
+		{"o foxy tá muito lento hoje", false, ""},
+		{"joao, você viu o que o foxy falou ontem? kkkk", false, ""},
+		{"acho que o foxy caiu, alguém reinicia ele", false, ""},
+		{"ontem o foxy tocou umas músicas boas", false, ""},
+		{"maria, pede pro foxy tocar alguma coisa", false, ""},
+		{"quem fez esse foxy aí?", false, ""},
+	}
+	for _, c := range cases {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		res, err := ai.Answer(ctx, agent.Request{
+			History:  history,
+			Links:    catalog.RecentLinks(history),
+			Question: agent.Turn{Author: "ana", Content: c.msg},
+			Named:    true,
+			Catalog:  catalog.Actions(),
+		})
+		cancel()
+		if err != nil {
+			t.Errorf("%q: %v", c.msg, err)
+			continue
+		}
+		var name string
+		if res.Action != nil {
+			name = res.Action.Name
+		}
+		t.Logf("%q → worthResponse=%v ação=%q resposta=%q", c.msg, res.WorthResponse, name, res.Reply)
+		if res.WorthResponse != c.want || name != c.wantAction {
+			t.Errorf("%q: worthResponse=%v ação=%q, esperava %v %q", c.msg, res.WorthResponse, name, c.want, c.wantAction)
 		}
 	}
 }
