@@ -13,7 +13,7 @@
 **Conversa com IA**
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
-- Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 100) e mostra "digitando…" enquanto pensa.
+- Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 40) e mostra "digitando…" enquanto pensa.
 - Continua atento à conversa: depois de responder a uma menção, lê as **próximas 10 mensagens** do canal mesmo sem ser marcado, e responde ou executa ações (como tocar música) nas que forem para ele. Cada menção soma mais 10, até o teto de 15.
 - Também lê qualquer mensagem que **cite o nome dele** ("foxy, toca essa"), mesmo fora dessa janela.
 - Sem marcação, só responde se a mensagem for mesmo para ele: falar *sobre* o Foxy não conta. A IA decide pelo campo `worthResponse`, que é sempre `true` quando ele é marcado.
@@ -88,7 +88,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 | `OLLAMA_URL` | `http://localhost:11434` | Endereço do Ollama |
 | `OLLAMA_MODEL` | `gemma4:26b` | Modelo usado |
 | `OLLAMA_THINK` | `false` | Modo de raciocínio: respostas melhores, mas bem mais lentas |
-| `BOT_HISTORY` | `100` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga). A janela cresce até 20% a mais e aí descarta as mais antigas de uma vez: com 100, vai até 119 e volta a 100. Assim o Ollama reaproveita o que já leu e responde mais rápido |
+| `BOT_HISTORY` | `40` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga). A janela descarta as mais antigas de 10 em 10: com 40, vai até 49 e volta a 40. Assim o Ollama reaproveita o que já leu e responde mais rápido |
 | `BOT_SKILLS_DIR` | `skills` | Pasta das skills |
 | `MUSIC_DIR` | pasta temporária do sistema | Onde as músicas ficam enquanto tocam |
 | `DEBUG` | (desligado) | Qualquer valor liga logs de debug |

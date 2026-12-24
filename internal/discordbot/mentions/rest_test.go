@@ -78,8 +78,8 @@ func TestChannelHistory(t *testing.T) {
 
 	turns := b.channelHistory(client, discord.Message{ID: 104, ChannelID: 10}, botID, quietLog)
 
-	if !strings.Contains(f.lastQuery, "before=104") || !strings.Contains(f.lastQuery, "limit=9") {
-		t.Errorf("query = %q, esperava before=104 e limit=9", f.lastQuery)
+	if !strings.Contains(f.lastQuery, "before=104") || !strings.Contains(f.lastQuery, "limit=16") {
+		t.Errorf("query = %q, esperava before=104 e limit=16", f.lastQuery)
 	}
 	if len(turns) != 2 {
 		t.Fatalf("turns = %+v, esperava 2 (a vazia é ignorada)", turns)
@@ -176,9 +176,9 @@ func TestChannelHistoryRemoveEmBlocos(t *testing.T) {
 	}{
 		{1001, 100, 1, "msg 901"},
 		{1002, 101, 2, "msg 901"},
-		{1020, 119, 2, "msg 901"},
-		{1021, 100, 2, "msg 921"},
-		{1022, 101, 2, "msg 921"},
+		{1010, 109, 2, "msg 901"},
+		{1011, 100, 2, "msg 911"},
+		{1012, 101, 2, "msg 911"},
 	} {
 		requests = 0
 		turns := b.channelHistory(client, discord.Message{ID: snowflake.ID(c.id), ChannelID: 10}, botID, quietLog)

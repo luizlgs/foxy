@@ -6,6 +6,8 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
+const blockSize = 10
+
 type Window struct {
 	size, step int
 
@@ -14,7 +16,7 @@ type Window struct {
 }
 
 func New(size int) *Window {
-	return &Window{size: size, step: max(1, size/5), start: map[snowflake.ID]snowflake.ID{}}
+	return &Window{size: size, step: max(1, min(blockSize, size)), start: map[snowflake.ID]snowflake.ID{}}
 }
 
 func (w *Window) Size() int { return w.size }
