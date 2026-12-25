@@ -1,9 +1,15 @@
 package mentions
 
 import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
 	"foxy/internal/discordbot/catalog"
 	"foxy/internal/ollama/agent"
-	"testing"
+	"foxy/internal/ollama/client"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/snowflake/v2"
@@ -132,5 +138,107 @@ func TestLinkDoHistoricoIgnoraOBot(t *testing.T) {
 	}
 	if got := catalog.LastLink(userTexts(history)...); got != "https://youtu.be/abc" {
 		t.Errorf("got %q, esperava o link da maria", got)
+	}
+}
+
+type fakeLLM struct {
+	reply string
+	err   error
+	calls int
+	text  string
+}
+
+func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message, _ any) (string, error) {
+	f.calls++
+	f.text = msgs[len(msgs)-1].Content
+	return f.reply, f.err
+}
+
+func TestCitaONome(t *testing.T) {
+	for text, want := range map[string]bool{
+		"valeu foxy, vou ver hoje!": true,
+		"FOXY!!":                    true,
+		"foxy":                      true,
+		"(foxy)":                    true,
+		"foxyzinho e o foxy":        true,
+		"foxyzinho é legal":         false,
+		"afoxy":                     false,
+		"éfoxy":                     false,
+		"foxy_2":                    false,
+		"maria, bora jogar?":        false,
+		"":                          false,
+	} {
+		if got := citesName(text); got != want {
+			t.Errorf("%q: got %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestSemMarcacaoAIADecide(t *testing.T) {
+	for _, c := range []struct {
+		name, content string
+		llm           fakeLLM
+		want          bool
+		wantCalls     int
+	}{
+		{"sem o nome nem consulta a IA", "bora jogar?", fakeLLM{reply: `{"responder":true}`}, false, 0},
+		{"IA decide responder", "foxy, tudo bem?", fakeLLM{reply: `{"responder":true}`}, true, 1},
+		{"IA decide ignorar", "o foxy caiu", fakeLLM{reply: `{"responder":false}`}, false, 1},
+		{"erro na IA fica em silêncio", "foxy, tudo bem?", fakeLLM{err: errors.New("fora do ar")}, false, 1},
+	} {
+		b := &Handler{ai: agent.New(&c.llm, ""), log: quietLog}
+		got := b.shouldAnswerUnmentioned(discord.Message{Author: mariaUser, Content: c.content})
+		if got != c.want || c.llm.calls != c.wantCalls {
+			t.Errorf("%s: got %v com %d chamadas, esperava %v com %d", c.name, got, c.llm.calls, c.want, c.wantCalls)
+		}
+	}
+}
+
+func TestDecisaoTrocaMencoesPorNomes(t *testing.T) {
+	f := &fakeLLM{reply: `{"responder":false}`}
+	b := &Handler{ai: agent.New(f, ""), log: quietLog}
+	b.shouldAnswerUnmentioned(discord.Message{Author: mariaUser, Content: "<@2002> chama o foxy", Mentions: []discord.User{mariaUser}})
+	if f.text != "@Maria chama o foxy" {
+		t.Errorf("texto enviado = %q", f.text)
+	}
+}
+
+func TestIntegrationDecideSeResponde(t *testing.T) {
+	if os.Getenv("OLLAMA_INTEGRATION") == "" {
+		t.Skip("defina OLLAMA_INTEGRATION=1 para rodar")
+	}
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		model = "gemma4:26b"
+	}
+	ai := agent.New(client.New("http://localhost:11434", model, false), "")
+	for _, c := range []struct {
+		msg  string
+		want bool
+	}{
+		{"foxy, qual a capital da Austrália?", true},
+		{"bom dia foxy", true},
+		{"o que você acha disso, foxy?", true},
+		{"foxy toca https://youtu.be/xyz", true},
+		{"foxy, desliga o som", true},
+		{"valeu foxy, vou ver hoje!", true},
+		{"foxy", true},
+		{"cala a boca foxy", true},
+		{"o foxy tá muito lento hoje", false},
+		{"joao, você viu o que o foxy falou ontem? kkkk", false},
+		{"acho que o foxy caiu, alguém reinicia ele", false},
+		{"ontem o foxy tocou umas músicas boas", false},
+		{"maria, pede pro foxy tocar alguma coisa", false},
+		{"quem fez esse foxy aí?", false},
+		{"@Maria o foxy não me responde", false},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		start := time.Now()
+		got, err := ai.ShouldAnswer(ctx, c.msg)
+		cancel()
+		t.Logf("(%s) %q → %v", time.Since(start).Round(time.Millisecond), c.msg, got)
+		if err != nil || got != c.want {
+			t.Errorf("%q: got %v, %v; esperava %v", c.msg, got, err, c.want)
+		}
 	}
 }

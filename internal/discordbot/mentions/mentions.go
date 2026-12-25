@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -24,10 +25,13 @@ import (
 
 const (
 	mentionTimeout = 2 * time.Minute
+	decideTimeout  = 30 * time.Second
 	maxPerFetch    = 100
 	fallbackReply  = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
 	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
 )
+
+var namePattern = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])foxy($|[^\p{L}\p{N}_])`)
 
 type Handler struct {
 	ai      *agent.Assistant
@@ -53,11 +57,35 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		b.handleMention(e, botID, botRoles)
 		return
 	}
-	b.log.Debug("mensagem ignorada: não marca o bot",
+	if b.shouldAnswerUnmentioned(m) {
+		b.handleMention(e, botID, nil)
+		return
+	}
+	b.log.Debug("mensagem ignorada: não é para o bot",
 		"canal", m.ChannelID, "usuario", m.Author.Username,
 		"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
 		"tamanho_texto", len(m.Content))
 }
+
+func (b *Handler) shouldAnswerUnmentioned(m discord.Message) bool {
+	if !citesName(m.Content) {
+		return false
+	}
+	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username)
+	ctx, cancel := context.WithTimeout(context.Background(), decideTimeout)
+	defer cancel()
+
+	start := time.Now()
+	answer, err := b.ai.ShouldAnswer(ctx, replaceMentions(m.Content, m.Mentions))
+	if err != nil {
+		log.Warn("erro ao decidir se responde mensagem que cita o nome", "erro", err)
+		return false
+	}
+	log.Info("mensagem cita o nome do bot", "responde", answer, "duracao", time.Since(start).Round(time.Millisecond))
+	return answer
+}
+
+func citesName(text string) bool { return namePattern.MatchString(text) }
 
 func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID, botRoles []discord.Role) {
 	m := e.Message

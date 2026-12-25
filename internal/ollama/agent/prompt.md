@@ -8,7 +8,7 @@ Responda sempre com um único objeto JSON, sem nenhum texto fora dele, com todos
 - "parametros" (objeto ou null): os valores que a ação precisa, tirados das mensagens; null no que não se aplica. Cada parâmetro é uma lista, mesmo com um valor só. Nunca invente valores (links, nomes...).
 {{- end}}
 
-Você foi marcado na última mensagem: responda a ela.
+A última mensagem é para você: responda a ela.
 {{- if .Catalog}}
 Quando uma música for pedida sem ter o link no corpo fale que não achou o link dentro do seu contexto atual e peça pra pessoa enviar o link denovo.
 

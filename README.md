@@ -14,7 +14,7 @@
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
 - Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 40) e mostra "digitando…" enquanto pensa.
-- Só lê e responde mensagens que o marcam. Citar o nome dele sem marcar ("foxy, toca essa") não conta.
+- Sem marcação, só olha mensagens que tenham a palavra **"foxy"** ("foxy, toca essa"). Uma requisição curta, só com o texto da mensagem, pede para a IA decidir se é para responder: falar *sobre* o Foxy não conta. As demais mensagens nem passam pela IA.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
 
@@ -40,12 +40,12 @@ cmd/foxy/                      ponto de entrada (main)
 internal/config/               configuração (env, token.txt) e leitura das skills
 internal/discordbot/           conexão com o Discord e registro de comandos
 internal/discordbot/commands/  slash commands (hoje nenhum)
-internal/discordbot/mentions/  responde quando marcam o bot (música ou IA)
+internal/discordbot/mentions/  responde quando marcam o bot ou falam com ele pelo nome (música ou IA)
 internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checagem dos links)
 internal/discordbot/history/   janela do histórico do canal, que descarta as mensagens antigas em blocos
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
-internal/ollama/agent/         monta a conversa (skills + histórico + catálogo); prompt.md tem as instruções fixas
+internal/ollama/agent/         monta a conversa (skills + histórico + catálogo); prompt.md tem as instruções fixas e decide.md, as de quando responder sem marcação
 skills/                        skills em .md: personalidade e regras da IA
 assets/                        imagens do README
 docs/                          documentação: diagrama, bibliotecas e skills

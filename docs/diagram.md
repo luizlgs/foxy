@@ -1,13 +1,17 @@
 # Como funciona
 
-O caminho de uma mensagem que marca o bot, do Discord até a resposta.
+O caminho de uma mensagem, do Discord até a resposta.
 
 ```mermaid
 flowchart TD
     U(["Mensagem num canal"]) --> GW["Discord · Gateway<br/>evento MESSAGE_CREATE"]
     GW --> MEN{"discordbot/mentions<br/>marca o bot?<br/>@Foxy ou o cargo"}
     MEN -- "sim" --> FAST{"Formato exato?<br/>toca + link · pula · para · fila"}
-    MEN -- "não" --> IGN["Ignora"]
+    MEN -- "não" --> NOME{"Tem a palavra<br/>foxy no texto?"}
+    NOME -- "não" --> IGN["Ignora"]
+    NOME -- "sim" --> DEC{"ollama/agent · decide.md<br/>só o texto da mensagem:<br/>é para responder?"}
+    DEC -- "não ou erro" --> IGN
+    DEC -- "sim" --> FAST
 
     FAST -- "não" --> HIST["Discord · API REST<br/>histórico do canal + digitando…"]
     HIST --> AG["ollama/agent<br/>monta: skills + catálogo + links recentes + histórico + mensagem"]
@@ -37,6 +41,6 @@ flowchart TD
 
 Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e uma lista dos links recentes do canal, e devolve um JSON com o texto da resposta e a ação pedida (ou `null`).
 
-Mensagens que não marcam o bot são ignoradas, mesmo que citem o nome dele. Elas só aparecem para a IA como histórico, quando alguém o marca depois.
+Sem marcação, o bot só considera mensagens com a palavra "foxy". Nesse caso, ele faz uma requisição curta com as instruções de `decide.md` e o texto da mensagem, sem histórico, e a IA devolve `responder` como `true` ou `false`. Se for `true`, a mensagem segue o mesmo caminho de uma menção; se for `false` ou der erro, ele fica em silêncio. As outras mensagens só aparecem para a IA como histórico.
 
 [← Voltar para o README](../README.md)
