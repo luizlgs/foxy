@@ -33,5 +33,5 @@ func (a *Assistant) warmUpPrompts(catalog []Action) ([][]client.Message, error) 
 	if err != nil {
 		return nil, err
 	}
-	return [][]client.Message{fromUser, fromBot, decideMessages("oi"), decideMessages("foxy")}, nil
+	return [][]client.Message{fromUser, fromBot, decideMessages(nil, question), decideMessages([]Turn{question}, question)}, nil
 }

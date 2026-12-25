@@ -34,11 +34,11 @@ func TestWarmUpMandaAParteFixa(t *testing.T) {
 	}
 
 	f.reply = `{"responder":true}`
-	if _, err := a.ShouldAnswer(context.Background(), "foxy?"); err != nil {
+	if _, err := a.ShouldAnswer(context.Background(), nil, Turn{Author: "ana", Content: "foxy?"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.preloaded[2][0] != f.got[0] || f.preloaded[3][0] != f.got[0] || f.preloaded[2][1] == f.preloaded[3][1] {
-		t.Error("deveria aquecer também as instruções da decisão, com textos diferentes")
+		t.Error("deveria aquecer também as instruções da decisão, com continuações diferentes")
 	}
 }
 

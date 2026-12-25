@@ -20,15 +20,31 @@ var decideSchema = orderedObject{
 	{"required", []string{"responder"}},
 }
 
-func decideMessages(text string) []client.Message {
+func decideMessages(recent []Turn, last Turn) []client.Message {
+	var sb strings.Builder
+	sb.WriteString("Mensagens anteriores:\n")
+	if len(recent) == 0 {
+		sb.WriteString("(nenhuma)\n")
+	}
+	for _, t := range recent {
+		sb.WriteString(decideLine(t) + "\n")
+	}
+	sb.WriteString("\nÚltima mensagem:\n" + decideLine(last))
 	return []client.Message{
 		{Role: client.RoleSystem, Content: strings.TrimSpace(decidePrompt)},
-		{Role: client.RoleUser, Content: text},
+		{Role: client.RoleUser, Content: sb.String()},
 	}
 }
 
-func (a *Assistant) ShouldAnswer(ctx context.Context, text string) (bool, error) {
-	raw, err := a.llm.Chat(ctx, decideMessages(text), decideSchema)
+func decideLine(t Turn) string {
+	if t.FromBot {
+		return "Foxy (o bot): " + t.Content
+	}
+	return t.Author + ": " + t.Content
+}
+
+func (a *Assistant) ShouldAnswer(ctx context.Context, recent []Turn, last Turn) (bool, error) {
+	raw, err := a.llm.Chat(ctx, decideMessages(recent, last), decideSchema)
 	if err != nil {
 		return false, err
 	}

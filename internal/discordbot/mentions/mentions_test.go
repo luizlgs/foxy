@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,26 +157,6 @@ func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message, _ any) (string,
 
 func (f *fakeLLM) Preload(context.Context, []client.Message) error { return f.err }
 
-func TestCitaONome(t *testing.T) {
-	for text, want := range map[string]bool{
-		"valeu foxy, vou ver hoje!": true,
-		"FOXY!!":                    true,
-		"foxy":                      true,
-		"(foxy)":                    true,
-		"foxyzinho e o foxy":        true,
-		"foxyzinho é legal":         false,
-		"afoxy":                     false,
-		"éfoxy":                     false,
-		"foxy_2":                    false,
-		"maria, bora jogar?":        false,
-		"":                          false,
-	} {
-		if got := citesName(text); got != want {
-			t.Errorf("%q: got %v, want %v", text, got, want)
-		}
-	}
-}
-
 func TestSemMarcacaoAIADecide(t *testing.T) {
 	for _, c := range []struct {
 		name, content string
@@ -183,13 +164,14 @@ func TestSemMarcacaoAIADecide(t *testing.T) {
 		want          bool
 		wantCalls     int
 	}{
-		{"sem o nome nem consulta a IA", "bora jogar?", fakeLLM{reply: `{"responder":true}`}, false, 0},
-		{"IA decide responder", "foxy, tudo bem?", fakeLLM{reply: `{"responder":true}`}, true, 1},
-		{"IA decide ignorar", "o foxy caiu", fakeLLM{reply: `{"responder":false}`}, false, 1},
+		{"é para o bot", "foxy, tudo bem?", fakeLLM{reply: `{"responder":true}`}, true, 1},
+		{"sem o nome também consulta", "e esse é bom?", fakeLLM{reply: `{"responder":true}`}, true, 1},
+		{"não é para o bot", "bora jogar?", fakeLLM{reply: `{"responder":false}`}, false, 1},
+		{"sem texto nem consulta", "  ", fakeLLM{reply: `{"responder":true}`}, false, 0},
 		{"erro na IA fica em silêncio", "foxy, tudo bem?", fakeLLM{err: errors.New("fora do ar")}, false, 1},
 	} {
 		b := &Handler{ai: agent.New(&c.llm, ""), log: quietLog}
-		got := b.shouldAnswerUnmentioned(discord.Message{Author: mariaUser, Content: c.content})
+		got := b.isForBot(discord.Message{Author: mariaUser, Content: c.content}, nil, botID)
 		if got != c.want || c.llm.calls != c.wantCalls {
 			t.Errorf("%s: got %v com %d chamadas, esperava %v com %d", c.name, got, c.llm.calls, c.want, c.wantCalls)
 		}
@@ -199,9 +181,28 @@ func TestSemMarcacaoAIADecide(t *testing.T) {
 func TestDecisaoTrocaMencoesPorNomes(t *testing.T) {
 	f := &fakeLLM{reply: `{"responder":false}`}
 	b := &Handler{ai: agent.New(f, ""), log: quietLog}
-	b.shouldAnswerUnmentioned(discord.Message{Author: mariaUser, Content: "<@2002> chama o foxy", Mentions: []discord.User{mariaUser}})
-	if f.text != "@Maria chama o foxy" {
+	b.isForBot(discord.Message{Author: mariaUser, Content: "<@2002> chama o foxy", Mentions: []discord.User{mariaUser}}, nil, botID)
+	if !strings.HasSuffix(f.text, "Maria: @Maria chama o foxy") {
 		t.Errorf("texto enviado = %q", f.text)
+	}
+}
+
+func TestMensagensRecentes(t *testing.T) {
+	var r recentTurns
+	turn := func(s string) agent.Turn { return agent.Turn{Author: "maria", Content: s} }
+	if before := r.add(10, turn("0")); len(before) != 0 {
+		t.Errorf("primeira mensagem não tem anteriores: %+v", before)
+	}
+	for _, s := range []string{"1", "2", "3", "4", "5", "6"} {
+		r.add(10, turn(s))
+	}
+	r.add(10, turn(""))
+	before := r.add(10, turn("7"))
+	if len(before) != maxRecent || before[0].Content != "2" || before[4].Content != "6" {
+		t.Errorf("anteriores = %+v, esperava de 2 a 6", before)
+	}
+	if got := r.add(20, turn("outro")); len(got) != 0 {
+		t.Errorf("cada canal tem as suas: %+v", got)
 	}
 }
 
@@ -214,31 +215,60 @@ func TestIntegrationDecideSeResponde(t *testing.T) {
 		model = "gemma4:26b"
 	}
 	ai := agent.New(client.New("http://localhost:11434", model, false), "")
+
+	filme := []agent.Turn{
+		{Author: "maria", Content: "@Foxy me recomenda um filme de terror"},
+		{FromBot: true, Content: "Assiste Hereditário! É pesado mas vale muito a pena 👻"},
+	}
+	musica := []agent.Turn{
+		{Author: "maria", Content: "@Foxy toca https://youtu.be/abc"},
+		{FromBot: true, Content: "🎶 Tocando agora: **Evidências**"},
+	}
+	conversa := []agent.Turn{
+		{Author: "joao", Content: "alguém vai jogar hoje?"},
+		{Author: "ana", Content: "eu vou, umas nove"},
+		{Author: "joao", Content: "fechou, chama o pedro"},
+	}
 	for _, c := range []struct {
-		msg  string
-		want bool
+		recent      []agent.Turn
+		author, msg string
+		want        bool
 	}{
-		{"foxy, qual a capital da Austrália?", true},
-		{"bom dia foxy", true},
-		{"o que você acha disso, foxy?", true},
-		{"foxy toca https://youtu.be/xyz", true},
-		{"foxy, desliga o som", true},
-		{"valeu foxy, vou ver hoje!", true},
-		{"foxy", true},
-		{"cala a boca foxy", true},
-		{"o foxy tá muito lento hoje", false},
-		{"joao, você viu o que o foxy falou ontem? kkkk", false},
-		{"acho que o foxy caiu, alguém reinicia ele", false},
-		{"ontem o foxy tocou umas músicas boas", false},
-		{"maria, pede pro foxy tocar alguma coisa", false},
-		{"quem fez esse foxy aí?", false},
-		{"@Maria o foxy não me responde", false},
+		{nil, "ana", "foxy, qual a capital da Austrália?", true},
+		{nil, "ana", "bom dia foxy", true},
+		{conversa, "ana", "o que você acha disso, foxy?", true},
+		{conversa, "ana", "foxy toca https://youtu.be/xyz", true},
+		{musica, "ana", "foxy, desliga o som", true},
+		{nil, "ana", "foxy", true},
+		{nil, "ana", "cala a boca foxy", true},
+		{conversa, "ana", "o foxy tá muito lento hoje", false},
+		{conversa, "ana", "joao, você viu o que o foxy falou ontem? kkkk", false},
+		{nil, "ana", "acho que o foxy caiu, alguém reinicia ele", false},
+		{musica, "ana", "ontem o foxy tocou umas músicas boas", false},
+		{conversa, "ana", "maria, pede pro foxy tocar alguma coisa", false},
+		{nil, "ana", "quem fez esse foxy aí?", false},
+
+		{filme, "maria", "e esse filme tem muito jumpscare?", true},
+		{filme, "maria", "já vi esse, me indica outro", true},
+		{filme, "maria", "toca https://youtu.be/abc pra gente", true},
+		{musica, "joao", "pula essa música aí", true},
+		{filme, "joao", "maria, bora jogar valorant mais tarde?", false},
+		{filme, "ana", "alguém sabe que horas fecha o mercado?", false},
+		{filme, "joao", "kkkkk", false},
+		{musica, "joao", "maria, para com isso kkkk", false},
+		{musica, "ana", "nossa, amo essa música", false},
+		{conversa, "ana", "ele falou que não pode hoje", false},
+		{conversa, "maria", "que horas mesmo?", false},
+		{conversa, "maria", "vocês viram o jogo ontem?", false},
+		{nil, "joao", "olha isso https://youtu.be/xyz", false},
+		{nil, "joao", "tô com fome", false},
+		{conversa, "joao", "você vem também?", false},
 	} {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		start := time.Now()
-		got, err := ai.ShouldAnswer(ctx, c.msg)
+		got, err := ai.ShouldAnswer(ctx, c.recent, agent.Turn{Author: c.author, Content: c.msg})
 		cancel()
-		t.Logf("(%s) %q → %v", time.Since(start).Round(time.Millisecond), c.msg, got)
+		t.Logf("(%s) %s: %q → %v", time.Since(start).Round(time.Millisecond), c.author, c.msg, got)
 		if err != nil || got != c.want {
 			t.Errorf("%q: got %v, %v; esperava %v", c.msg, got, err, c.want)
 		}

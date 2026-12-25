@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,19 +24,18 @@ import (
 
 const (
 	mentionTimeout = 2 * time.Minute
-	decideTimeout  = 30 * time.Second
+	decideTimeout  = 10 * time.Second
 	warmUpTimeout  = 5 * time.Minute
 	maxPerFetch    = 100
 	fallbackReply  = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
 	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
 )
 
-var namePattern = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])foxy($|[^\p{L}\p{N}_])`)
-
 type Handler struct {
 	ai      *agent.Assistant
 	music   *music.Commands
 	history *history.Window
+	recent  recentTurns
 	log     *slog.Logger
 }
 
@@ -59,10 +57,15 @@ func (b *Handler) WarmUp(ctx context.Context) {
 
 func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 	m := e.Message
+	botID := selfID(e.Client())
+	if m.Author.ID == botID {
+		b.recent.add(m.ChannelID, toTurn(m, botID))
+		return
+	}
 	if m.Author.Bot || m.WebhookID != nil {
 		return
 	}
-	botID := selfID(e.Client())
+	recent := b.recent.add(m.ChannelID, toTurn(m, botID))
 	botRoles := botRoleMentions(m, botID, func(roleID snowflake.ID) (discord.Role, bool) {
 		return e.Client().Caches.Role(e.GuildID, roleID)
 	})
@@ -70,7 +73,7 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		b.handleMention(e, botID, botRoles)
 		return
 	}
-	if b.shouldAnswerUnmentioned(m) {
+	if b.isForBot(m, recent, botID) {
 		b.handleMention(e, botID, nil)
 		return
 	}
@@ -80,8 +83,8 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		"tamanho_texto", len(m.Content))
 }
 
-func (b *Handler) shouldAnswerUnmentioned(m discord.Message) bool {
-	if !citesName(m.Content) {
+func (b *Handler) isForBot(m discord.Message, recent []agent.Turn, botID snowflake.ID) bool {
+	if strings.TrimSpace(m.Content) == "" {
 		return false
 	}
 	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username)
@@ -89,16 +92,14 @@ func (b *Handler) shouldAnswerUnmentioned(m discord.Message) bool {
 	defer cancel()
 
 	start := time.Now()
-	answer, err := b.ai.ShouldAnswer(ctx, replaceMentions(m.Content, m.Mentions))
+	forBot, err := b.ai.ShouldAnswer(ctx, recent, toTurn(m, botID))
 	if err != nil {
-		log.Warn("erro ao decidir se responde mensagem que cita o nome", "erro", err)
+		log.Warn("erro ao decidir se a mensagem é para o bot", "erro", err)
 		return false
 	}
-	log.Info("mensagem cita o nome do bot", "responde", answer, "duracao", time.Since(start).Round(time.Millisecond))
-	return answer
+	log.Debug("IA decidiu se a mensagem é para o bot", "responde", forBot, "duracao", time.Since(start).Round(time.Millisecond))
+	return forBot
 }
-
-func citesName(text string) bool { return namePattern.MatchString(text) }
 
 func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID, botRoles []discord.Role) {
 	m := e.Message

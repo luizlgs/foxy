@@ -14,7 +14,7 @@
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
 - Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 50) e mostra "digitando…" enquanto pensa.
-- Sem marcação, só olha mensagens que tenham a palavra **"foxy"** ("foxy, toca essa"). Uma requisição curta, só com o texto da mensagem, pede para a IA decidir se é para responder: falar *sobre* o Foxy não conta. As demais mensagens nem passam pela IA.
+- Quando é marcado, responde direto, com uma requisição à IA. Sem marcação, são até duas: a primeira, curta, decide se a mensagem é para ele, usando o texto e as últimas 5 mensagens do canal; a segunda, só se for, gera a resposta. Falar *sobre* o Foxy não conta.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
 - Ao ligar, manda para o Ollama em segundo plano tudo o que não muda (skills, instruções e regras de decisão). Isso carrega o modelo e deixa as primeiras respostas mais rápidas. Por isso, inicie o Ollama antes do bot.
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
@@ -41,7 +41,7 @@ cmd/foxy/                      ponto de entrada (main)
 internal/config/               configuração (env, token.txt) e leitura das skills
 internal/discordbot/           conexão com o Discord e registro de comandos
 internal/discordbot/commands/  slash commands (hoje nenhum)
-internal/discordbot/mentions/  responde quando marcam o bot ou falam com ele pelo nome (música ou IA)
+internal/discordbot/mentions/  responde quando marcam o bot ou falam com ele (música ou IA)
 internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checagem dos links)
 internal/discordbot/history/   janela do histórico do canal, que descarta as mensagens antigas em blocos
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
