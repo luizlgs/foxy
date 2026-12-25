@@ -14,9 +14,7 @@
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
 - Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 40) e mostra "digitando…" enquanto pensa.
-- Continua atento à conversa: depois de responder a uma menção, lê as **próximas 10 mensagens** do canal mesmo sem ser marcado, e responde ou executa ações (como tocar música) nas que forem para ele. Cada menção soma mais 10, até o teto de 15.
-- Também lê qualquer mensagem que **cite o nome dele** ("foxy, toca essa"), mesmo fora dessa janela.
-- Sem marcação, só responde se a mensagem for mesmo para ele: falar *sobre* o Foxy não conta. A IA decide pelo campo `worthResponse`, que é sempre `true` quando ele é marcado.
+- Só lê e responde mensagens que o marcam. Citar o nome dele sem marcar ("foxy, toca essa") não conta.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
 
@@ -42,13 +40,12 @@ cmd/foxy/                      ponto de entrada (main)
 internal/config/               configuração (env, token.txt) e leitura das skills
 internal/discordbot/           conexão com o Discord e registro de comandos
 internal/discordbot/commands/  slash commands (hoje nenhum)
-internal/discordbot/mentions/  responde quando marcam o bot (música ou IA) e às mensagens seguintes
+internal/discordbot/mentions/  responde quando marcam o bot (música ou IA)
 internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checagem dos links)
 internal/discordbot/history/   janela do histórico do canal, que descarta as mensagens antigas em blocos
-internal/discordbot/followup/  janela de mensagens lidas depois de uma menção (+10 por menção, até 15)
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
-internal/ollama/agent/         monta a conversa (skills + histórico + catálogo) e limita concorrência; prompt.md tem as instruções fixas
+internal/ollama/agent/         monta a conversa (skills + histórico + catálogo); prompt.md tem as instruções fixas
 skills/                        skills em .md: personalidade e regras da IA
 assets/                        imagens do README
 docs/                          documentação: diagrama, bibliotecas e skills

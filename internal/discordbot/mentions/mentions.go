@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	dbot "github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
@@ -19,7 +17,6 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"foxy/internal/discordbot/catalog"
-	"foxy/internal/discordbot/followup"
 	"foxy/internal/discordbot/history"
 	"foxy/internal/discordbot/music"
 	"foxy/internal/ollama/agent"
@@ -33,15 +30,14 @@ const (
 )
 
 type Handler struct {
-	ai        *agent.Assistant
-	music     *music.Commands
-	history   *history.Window
-	followUps *followup.Window
-	log       *slog.Logger
+	ai      *agent.Assistant
+	music   *music.Commands
+	history *history.Window
+	log     *slog.Logger
 }
 
 func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
-	return &Handler{ai: ai, music: musicCmds, history: history.New(historySize), followUps: followup.New(), log: log}
+	return &Handler{ai: ai, music: musicCmds, history: history.New(historySize), log: log}
 }
 
 func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
@@ -57,19 +53,10 @@ func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {
 		b.handleMention(e, botID, botRoles)
 		return
 	}
-	named := containsName(m.Content, botNames(e.Client())...)
-	if b.reads(m.ChannelID, named) {
-		b.handleFollowUp(e, botID, named)
-		return
-	}
-	b.log.Debug("mensagem ignorada: não marca nem cita o bot",
+	b.log.Debug("mensagem ignorada: não marca o bot",
 		"canal", m.ChannelID, "usuario", m.Author.Username,
 		"mencoes", len(m.Mentions), "cargos_mencionados", m.MentionRoles,
 		"tamanho_texto", len(m.Content))
-}
-
-func (b *Handler) reads(channelID snowflake.ID, named bool) bool {
-	return b.followUps.Take(channelID) || named
 }
 
 func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID, botRoles []discord.Role) {
@@ -116,11 +103,10 @@ func (b *Handler) handleMention(e *events.GuildMessageCreate, botID snowflake.ID
 	question.Content = replaceRoleMentions(question.Content, botRoles)
 
 	res, err := b.ai.Answer(ctx, agent.Request{
-		History:   history,
-		Question:  question,
-		Mentioned: true,
-		Catalog:   b.actions(),
-		Links:     catalog.RecentLinks(history),
+		History:  history,
+		Question: question,
+		Catalog:  b.actions(),
+		Links:    catalog.RecentLinks(history),
 	})
 	answer := res.Reply
 	switch {
@@ -142,107 +128,7 @@ func (b *Handler) replyToMention(client rest.Rest, m discord.Message, content st
 		log.Error("erro ao enviar resposta", "erro", err)
 		return false
 	}
-	b.followUps.Grant(m.ChannelID)
-	log.Debug("janela de mensagens seguintes aberta", "restantes", b.followUps.Left(m.ChannelID))
 	return true
-}
-
-func (b *Handler) handleFollowUp(e *events.GuildMessageCreate, botID snowflake.ID, named bool) {
-	m := e.Message
-	log := b.log.With("canal", m.ChannelID, "usuario", m.Author.Username, "restantes", b.followUps.Left(m.ChannelID))
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error("panic ao avaliar mensagem seguinte", "panic", r)
-		}
-	}()
-	if strings.TrimSpace(m.Content) == "" {
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), mentionTimeout)
-	defer cancel()
-
-	start := time.Now()
-	client := e.Client().Rest
-	stopTyping := func() {}
-	if named {
-		stopTyping = keepTyping(client, m.ChannelID)
-	}
-	defer stopTyping()
-
-	history := b.channelHistory(client, m, botID, log)
-	res, err := b.ai.Answer(ctx, agent.Request{
-		History:   history,
-		Question:  toTurn(m, botID),
-		Mentioned: false,
-		Named:     named,
-		Catalog:   b.actions(),
-		Links:     catalog.RecentLinks(history),
-	})
-	stopTyping()
-	if err != nil {
-		log.Warn("erro ao avaliar mensagem seguinte", "erro", err)
-		return
-	}
-	if !res.WorthResponse {
-		log.Debug("mensagem seguinte não é para o bot", "duracao", time.Since(start).Round(time.Millisecond))
-		return
-	}
-
-	answer := res.Reply
-	if res.Action != nil {
-		stopAction := keepTyping(client, m.ChannelID)
-		defer stopAction()
-		answer = b.runAction(e, res, history, log)
-		stopAction()
-	}
-
-	if err := sendReply(client, m, answer, log); err != nil {
-		log.Error("erro ao enviar resposta", "erro", err)
-		return
-	}
-	log.Info("respondeu mensagem sem menção", "citou_nome", named, "duracao", time.Since(start).Round(time.Millisecond))
-}
-
-func botNames(c *dbot.Client) []string {
-	self, ok := c.Caches.SelfUser()
-	if !ok {
-		return nil
-	}
-	names := []string{self.Username}
-	if self.GlobalName != nil && *self.GlobalName != "" {
-		names = append(names, *self.GlobalName)
-	}
-	return names
-}
-
-func containsName(text string, names ...string) bool {
-	lower := strings.ToLower(text)
-	for _, name := range names {
-		name = strings.ToLower(strings.TrimSpace(name))
-		if name == "" {
-			continue
-		}
-		for start := 0; ; {
-			i := strings.Index(lower[start:], name)
-			if i < 0 {
-				break
-			}
-			i += start
-			end := i + len(name)
-			before, _ := utf8.DecodeLastRuneInString(lower[:i])
-			after, _ := utf8.DecodeRuneInString(lower[end:])
-			if (i == 0 || !isWordRune(before)) && (end == len(lower) || !isWordRune(after)) {
-				return true
-			}
-			start = i + 1
-		}
-	}
-	return false
-}
-
-func isWordRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }
 
 func (b *Handler) actions() []agent.Action {

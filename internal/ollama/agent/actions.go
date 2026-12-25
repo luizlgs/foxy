@@ -29,37 +29,28 @@ type Link struct {
 }
 
 type Request struct {
-	History   []Turn
-	Links     []Link
-	Question  Turn
-	Mentioned bool
-	Named     bool
-	Catalog   []Action
+	History  []Turn
+	Links    []Link
+	Question Turn
+	Catalog  []Action
 }
 
 type Result struct {
-	WorthResponse bool
-	Reply         string
-	Action        *ActionCall
+	Reply  string
+	Action *ActionCall
 }
 
 type modelResponse struct {
-	WorthResponse *bool               `json:"worthResponse"`
-	Acao          *string             `json:"acao"`
-	Parametros    map[string][]string `json:"parametros"`
-	Resposta      string              `json:"resposta"`
+	Acao       *string             `json:"acao"`
+	Parametros map[string][]string `json:"parametros"`
+	Resposta   string              `json:"resposta"`
 }
 
 func responseSchema(req Request) orderedObject {
-	worth := orderedObject{{"type", "boolean"}}
-	if req.Mentioned {
-		worth = append(worth, kv{"enum", []any{true}})
-	}
 	props := orderedObject{
 		{"resposta", orderedObject{{"type", "string"}}},
-		{"worthResponse", worth},
 	}
-	required := []string{"resposta", "worthResponse"}
+	required := []string{"resposta"}
 
 	if len(req.Catalog) > 0 {
 		names := make([]any, 0, len(req.Catalog)+1)
@@ -128,13 +119,7 @@ func parseResponse(raw string, req Request) (Result, error) {
 	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
 		return Result{}, fmt.Errorf("resposta do modelo não é o JSON esperado: %w", err)
 	}
-	res := Result{
-		WorthResponse: req.Mentioned || (resp.WorthResponse != nil && *resp.WorthResponse),
-		Reply:         strings.TrimSpace(resp.Resposta),
-	}
-	if !res.WorthResponse {
-		return Result{}, nil
-	}
+	res := Result{Reply: strings.TrimSpace(resp.Resposta)}
 	if resp.Acao == nil {
 		return res, nil
 	}

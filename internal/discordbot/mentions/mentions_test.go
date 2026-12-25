@@ -2,7 +2,6 @@ package mentions
 
 import (
 	"foxy/internal/discordbot/catalog"
-	"foxy/internal/discordbot/followup"
 	"foxy/internal/ollama/agent"
 	"testing"
 
@@ -31,6 +30,7 @@ func TestMentionsUser(t *testing.T) {
 		{"marca o bot", discord.Message{Mentions: []discord.User{mariaUser, botUser}}, true},
 		{"marca outra pessoa", discord.Message{Mentions: []discord.User{mariaUser}}, false},
 		{"sem menções", discord.Message{}, false},
+		{"cita o nome sem marcar", discord.Message{Content: "foxy, toca essa"}, false},
 		{"só @everyone", discord.Message{MentionEveryone: true}, false},
 	}
 	for _, c := range cases {
@@ -125,33 +125,6 @@ func TestReplaceRoleMentions(t *testing.T) {
 	}
 }
 
-func TestContainsName(t *testing.T) {
-	names := []string{"Foxy", "foxy.bot"}
-	cases := map[string]bool{
-		"valeu foxy, vou ver hoje!": true,
-		"FOXY!!":                    true,
-		"é o Foxy.":                 true,
-		"foxy":                      true,
-		"o foxy.bot respondeu":      true,
-		"(foxy)":                    true,
-		"foxyzinho é legal":         false,
-		"afoxy":                     false,
-		"foxy_2":                    false,
-		"fóxy":                      false,
-		"maria, bora jogar?":        false,
-		"":                          false,
-		"foxyzinho e o foxy":        true,
-	}
-	for text, want := range cases {
-		if got := containsName(text, names...); got != want {
-			t.Errorf("%q: got %v, want %v", text, got, want)
-		}
-	}
-	if containsName("foxy", "", "  ") {
-		t.Error("nome vazio não deveria casar com nada")
-	}
-}
-
 func TestLinkDoHistoricoIgnoraOBot(t *testing.T) {
 	history := []agent.Turn{
 		{Author: "maria", Content: "@Foxy toca https://youtu.be/abc"},
@@ -159,24 +132,5 @@ func TestLinkDoHistoricoIgnoraOBot(t *testing.T) {
 	}
 	if got := catalog.LastLink(userTexts(history)...); got != "https://youtu.be/abc" {
 		t.Errorf("got %q, esperava o link da maria", got)
-	}
-}
-
-func TestLeMensagemSemMencao(t *testing.T) {
-	b := &Handler{followUps: followup.New()}
-	const canal snowflake.ID = 10
-	if b.reads(canal, false) {
-		t.Error("fora da janela e sem o nome, deveria ignorar")
-	}
-	if !b.reads(canal, true) {
-		t.Error("com o nome, deveria ler mesmo fora da janela")
-	}
-	b.followUps.Grant(canal)
-	left := b.followUps.Left(canal)
-	if !b.reads(canal, false) || !b.reads(canal, true) {
-		t.Error("dentro da janela, deveria ler")
-	}
-	if got := b.followUps.Left(canal); got != left-2 {
-		t.Errorf("restantes = %d, esperava %d", got, left-2)
 	}
 }

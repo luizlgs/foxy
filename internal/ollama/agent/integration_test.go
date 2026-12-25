@@ -23,7 +23,7 @@ func integrationAssistant(t *testing.T) *Assistant {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(client.New("http://localhost:11434", model, false), skills.Prompt, 1)
+	return New(client.New("http://localhost:11434", model, false), skills.Prompt)
 }
 
 func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {
@@ -31,7 +31,7 @@ func ask(t *testing.T, a *Assistant, history []Turn, q Turn) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	start := time.Now()
-	got, err := a.Answer(ctx, Request{History: history, Question: q, Mentioned: true})
+	got, err := a.Answer(ctx, Request{History: history, Question: q})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,24 +24,13 @@ type Turn struct {
 type Assistant struct {
 	llm          Chatter
 	skillsPrompt string
-	slots        chan struct{}
 }
 
-func New(c Chatter, skillsPrompt string, maxConcurrent int) *Assistant {
-	if maxConcurrent < 1 {
-		maxConcurrent = 1
-	}
-	return &Assistant{llm: c, skillsPrompt: skillsPrompt, slots: make(chan struct{}, maxConcurrent)}
+func New(c Chatter, skillsPrompt string) *Assistant {
+	return &Assistant{llm: c, skillsPrompt: skillsPrompt}
 }
 
 func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
-	select {
-	case a.slots <- struct{}{}:
-		defer func() { <-a.slots }()
-	case <-ctx.Done():
-		return Result{}, ctx.Err()
-	}
-
 	msgs, err := a.buildMessages(req)
 	if err != nil {
 		return Result{}, err
@@ -54,7 +43,7 @@ func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if res.WorthResponse && res.Reply == "" && res.Action == nil {
+	if res.Reply == "" && res.Action == nil {
 		return Result{}, errors.New("modelo devolveu resposta vazia")
 	}
 	res.Reply = Truncate(res.Reply, MaxMessageLen)

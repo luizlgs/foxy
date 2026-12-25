@@ -18,11 +18,10 @@ var testCatalog = []Action{
 }
 
 func TestAnswerComCatalogo(t *testing.T) {
-	f := &fakeLLM{reply: `{"worthResponse":true,"acao":"tocar_musica","parametros":{"links":[" https://youtu.be/abc ","https://youtu.be/def"]},"resposta":"Bora!"}`}
-	got, err := New(f, "persona", 1).Answer(context.Background(), Request{
-		Question:  Turn{Author: "maria", Content: "põe essa https://youtu.be/abc"},
-		Mentioned: true,
-		Catalog:   testCatalog,
+	f := &fakeLLM{reply: `{"acao":"tocar_musica","parametros":{"links":[" https://youtu.be/abc ","https://youtu.be/def"]},"resposta":"Bora!"}`}
+	got, err := New(f, "persona").Answer(context.Background(), Request{
+		Question: Turn{Author: "maria", Content: "põe essa https://youtu.be/abc"},
+		Catalog:  testCatalog,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -36,12 +35,11 @@ func TestAnswerComCatalogo(t *testing.T) {
 }
 
 func TestAnswerListaLinksRecentes(t *testing.T) {
-	f := &fakeLLM{reply: `{"resposta":"oi","worthResponse":true,"acao":null,"parametros":null}`}
-	_, err := New(f, "", 1).Answer(context.Background(), Request{
-		Question:  Turn{Content: "oi"},
-		Mentioned: true,
-		Catalog:   testCatalog,
-		Links:     []Link{{URL: "https://youtu.be/b", Author: "joao"}, {URL: "https://youtu.be/a", Author: "maria"}},
+	f := &fakeLLM{reply: `{"resposta":"oi","acao":null,"parametros":null}`}
+	_, err := New(f, "").Answer(context.Background(), Request{
+		Question: Turn{Content: "oi"},
+		Catalog:  testCatalog,
+		Links:    []Link{{URL: "https://youtu.be/b", Author: "joao"}, {URL: "https://youtu.be/a", Author: "maria"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -52,56 +50,15 @@ func TestAnswerListaLinksRecentes(t *testing.T) {
 }
 
 func TestAnswerSemAcao(t *testing.T) {
-	f := &fakeLLM{reply: `{"worthResponse":true,"acao":null,"parametros":{"links":null},"resposta":"Canberra!"}`}
-	got, err := New(f, "", 1).Answer(context.Background(), Request{Question: Turn{Content: "capital da Austrália?"}, Mentioned: true, Catalog: testCatalog})
+	f := &fakeLLM{reply: `{"acao":null,"parametros":{"links":null},"resposta":"Canberra!"}`}
+	got, err := New(f, "").Answer(context.Background(), Request{Question: Turn{Content: "capital da Austrália?"}, Catalog: testCatalog})
 	if err != nil || got.Action != nil || got.Reply != "Canberra!" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
 
-func TestMencaoSempreValeResposta(t *testing.T) {
-	got, err := parseResponse(`{"worthResponse":false,"resposta":"oi"}`, Request{Mentioned: true})
-	if err != nil || !got.WorthResponse || got.Reply != "oi" {
-		t.Errorf("got %+v, %v", got, err)
-	}
-}
-
-func TestMensagemSeguinte(t *testing.T) {
-	got, err := parseResponse(`{"worthResponse":false,"resposta":"não devia aparecer"}`, Request{})
-	if err != nil || got.WorthResponse || got.Reply != "" {
-		t.Errorf("não é com ele: %+v, %v", got, err)
-	}
-
-	got, err = parseResponse(`{"worthResponse":true,"acao":"pular_musica","parametros":{},"resposta":"Valeu!"}`,
-		Request{Catalog: testCatalog})
-	if err != nil || !got.WorthResponse || got.Reply != "Valeu!" || got.Action == nil || got.Action.Name != "pular_musica" {
-		t.Errorf("é com ele: %+v (ação %+v), %v", got, got.Action, err)
-	}
-
-	got, err = parseResponse(`{"worthResponse":false,"acao":"pular_musica","parametros":null,"resposta":"ok"}`,
-		Request{Catalog: testCatalog})
-	if err != nil || got.WorthResponse || got.Action != nil {
-		t.Errorf("não é com ele, não deveria agir: %+v, %v", got, err)
-	}
-
-	if got, _ := parseResponse(`{"resposta":"oi"}`, Request{}); got.WorthResponse {
-		t.Error("sem worthResponse não deveria responder")
-	}
-}
-
-func TestAnswerMensagemSeguinteSemResposta(t *testing.T) {
-	f := &fakeLLM{reply: `{"worthResponse":false,"resposta":""}`}
-	got, err := New(f, "", 1).Answer(context.Background(), Request{Question: Turn{Content: "joao: kkkk"}})
-	if err != nil || got.WorthResponse {
-		t.Fatalf("got %+v, %v", got, err)
-	}
-	if !strings.Contains(f.got[0].Content, "NÃO te marcou") {
-		t.Errorf("o prompt deveria explicar que a mensagem não marcou o bot: %q", f.got[0].Content)
-	}
-}
-
 func TestParseDescartaOQueNaoEstaNoCatalogo(t *testing.T) {
-	req := Request{Mentioned: true, Catalog: testCatalog}
+	req := Request{Catalog: testCatalog}
 
 	got, err := parseResponse(`{"acao":"banir_usuario","parametros":{},"resposta":"ok"}`, req)
 	if err != nil || got.Action != nil || got.Reply != "ok" {
@@ -132,30 +89,29 @@ func schemaJSON(t *testing.T, req Request) string {
 }
 
 func TestResponseSchema(t *testing.T) {
-	s := schemaJSON(t, Request{Mentioned: true, Catalog: testCatalog})
+	s := schemaJSON(t, Request{Catalog: testCatalog})
 	for _, want := range []string{
-		`"worthResponse":{"type":"boolean","enum":[true]}`,
 		`"enum":["tocar_musica","pular_musica",null]`,
 		`"links":{"items":{"type":"string"},"type":["array","null"]}`,
-		`"required":["resposta","worthResponse","acao","parametros"]`,
+		`"required":["resposta","acao","parametros"]`,
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("schema com menção sem %s:\n%s", want, s)
+			t.Errorf("schema sem %s:\n%s", want, s)
 		}
 	}
 
-	if r := strings.Index(s, `"resposta":`); r > strings.Index(s, `"acao":`) || r > strings.Index(s, `"worthResponse":`) {
-		t.Errorf("\"resposta\" deveria vir antes de \"worthResponse\" e \"acao\" no schema:\n%s", s)
+	if r := strings.Index(s, `"resposta":`); r > strings.Index(s, `"acao":`) {
+		t.Errorf("\"resposta\" deveria vir antes de \"acao\" no schema:\n%s", s)
 	}
 
 	s = schemaJSON(t, Request{})
-	if !strings.Contains(s, `"worthResponse":{"type":"boolean"}`) || strings.Contains(s, "acao") {
-		t.Errorf("schema da mensagem seguinte:\n%s", s)
+	if !strings.Contains(s, `"required":["resposta"]`) || strings.Contains(s, "acao") {
+		t.Errorf("schema sem catálogo:\n%s", s)
 	}
 }
 
 func TestParametrosAceitaNull(t *testing.T) {
-	req := Request{Mentioned: true, Catalog: []Action{{Name: "tocar", Params: []Param{{Name: "links"}}}}}
+	req := Request{Catalog: []Action{{Name: "tocar", Params: []Param{{Name: "links"}}}}}
 
 	schema, err := json.Marshal(responseSchema(req))
 	if err != nil {
@@ -165,29 +121,8 @@ func TestParametrosAceitaNull(t *testing.T) {
 		t.Errorf("parametros deveria aceitar null: %s", schema)
 	}
 
-	res, err := parseResponse(`{"resposta":"oi","worthResponse":true,"acao":null,"parametros":null}`, req)
+	res, err := parseResponse(`{"resposta":"oi","acao":null,"parametros":null}`, req)
 	if err != nil || res.Reply != "oi" || res.Action != nil {
 		t.Errorf("res = %+v, err = %v", res, err)
-	}
-}
-
-func TestPromptQuandoCitamONome(t *testing.T) {
-	const aviso = "Ela cita seu nome, mas isso não basta"
-	for _, c := range []struct {
-		name string
-		req  Request
-		want bool
-	}{
-		{"citou o nome", Request{Named: true, Catalog: testCatalog}, true},
-		{"mensagem seguinte", Request{Catalog: testCatalog}, false},
-		{"marcou", Request{Mentioned: true, Named: true, Catalog: testCatalog}, false},
-	} {
-		got, err := responsePrompt(c.req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(got, aviso) != c.want {
-			t.Errorf("%s: aviso no prompt = %v, esperava %v", c.name, !c.want, c.want)
-		}
 	}
 }
