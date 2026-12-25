@@ -26,6 +26,7 @@ import (
 const (
 	mentionTimeout = 2 * time.Minute
 	decideTimeout  = 30 * time.Second
+	warmUpTimeout  = 5 * time.Minute
 	maxPerFetch    = 100
 	fallbackReply  = "Tô sem cérebro agora 😅 Tenta de novo daqui a pouco."
 	noContentReply = "Não consegui ler sua mensagem 😕 Tenta me marcar de novo."
@@ -42,6 +43,18 @@ type Handler struct {
 
 func New(ai *agent.Assistant, musicCmds *music.Commands, historySize int, log *slog.Logger) *Handler {
 	return &Handler{ai: ai, music: musicCmds, history: history.New(historySize), log: log}
+}
+
+func (b *Handler) WarmUp(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, warmUpTimeout)
+	defer cancel()
+
+	start := time.Now()
+	if err := b.ai.WarmUp(ctx, b.actions()); err != nil {
+		b.log.Warn("não consegui aquecer a IA; as primeiras respostas vão demorar mais", "erro", err)
+		return
+	}
+	b.log.Info("IA aquecida", "duracao", time.Since(start).Round(time.Millisecond))
 }
 
 func (b *Handler) OnGuildMessageCreate(e *events.GuildMessageCreate) {

@@ -45,4 +45,6 @@ Sem marcação, o bot só considera mensagens com a palavra "foxy". Nesse caso, 
 
 A ordem do prompt é proposital: o que nunca muda fica no começo e o que sempre muda, no fim. O Ollama reaproveita o que já leu até o primeiro trecho diferente, então só precisa ler as mensagens novas, os links e a pergunta.
 
+Ao ligar, o bot aquece esse cache em segundo plano (`warmup.go`). São duas requisições com a mesma parte fixa e continuações diferentes, porque o Ollama só guarda um ponto reutilizável onde duas requisições divergem.
+
 [← Voltar para o README](../README.md)

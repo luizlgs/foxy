@@ -20,11 +20,15 @@ var decideSchema = orderedObject{
 	{"required", []string{"responder"}},
 }
 
-func (a *Assistant) ShouldAnswer(ctx context.Context, text string) (bool, error) {
-	raw, err := a.llm.Chat(ctx, []client.Message{
+func decideMessages(text string) []client.Message {
+	return []client.Message{
 		{Role: client.RoleSystem, Content: strings.TrimSpace(decidePrompt)},
 		{Role: client.RoleUser, Content: text},
-	}, decideSchema)
+	}
+}
+
+func (a *Assistant) ShouldAnswer(ctx context.Context, text string) (bool, error) {
+	raw, err := a.llm.Chat(ctx, decideMessages(text), decideSchema)
 	if err != nil {
 		return false, err
 	}

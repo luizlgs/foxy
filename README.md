@@ -16,6 +16,7 @@
 - Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 50) e mostra "digitando…" enquanto pensa.
 - Sem marcação, só olha mensagens que tenham a palavra **"foxy"** ("foxy, toca essa"). Uma requisição curta, só com o texto da mensagem, pede para a IA decidir se é para responder: falar *sobre* o Foxy não conta. As demais mensagens nem passam pela IA.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
+- Ao ligar, manda para o Ollama em segundo plano tudo o que não muda (skills, instruções e regras de decisão). Isso carrega o modelo e deixa as primeiras respostas mais rápidas. Por isso, inicie o Ollama antes do bot.
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
 
 **Ações a partir de pedidos livres**

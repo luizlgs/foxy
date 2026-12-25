@@ -76,3 +76,21 @@ func TestChatEnviaFormat(t *testing.T) {
 		t.Errorf("options enviado = %v, esperava num_predict=%d", got["options"], maxTokens)
 	}
 }
+
+func TestPreload(t *testing.T) {
+	var req chatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"message":{"role":"assistant","content":"O"}}`))
+	}))
+	defer srv.Close()
+
+	if err := New(srv.URL, "x", false).Preload(context.Background(), []Message{{Role: RoleSystem, Content: "sys"}}); err != nil {
+		t.Fatal(err)
+	}
+	if req.Options == nil || req.Options.NumPredict != 1 || len(req.Messages) != 1 {
+		t.Errorf("deveria só ler o prompt, gerando 1 token: %+v", req)
+	}
+}

@@ -61,13 +61,22 @@ type chatResponse struct {
 }
 
 func (c *Client) Chat(ctx context.Context, msgs []Message, format any) (string, error) {
+	return c.chat(ctx, msgs, format, maxTokens)
+}
+
+func (c *Client) Preload(ctx context.Context, msgs []Message) error {
+	_, err := c.chat(ctx, msgs, nil, 1)
+	return err
+}
+
+func (c *Client) chat(ctx context.Context, msgs []Message, format any, numPredict int) (string, error) {
 	body, err := json.Marshal(chatRequest{
 		Model:     c.model,
 		Messages:  msgs,
 		Stream:    false,
 		Think:     c.think,
 		Format:    format,
-		Options:   &chatOptions{NumPredict: maxTokens},
+		Options:   &chatOptions{NumPredict: numPredict},
 		KeepAlive: "-1m",
 	})
 	if err != nil {

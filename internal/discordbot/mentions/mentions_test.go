@@ -154,6 +154,8 @@ func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message, _ any) (string,
 	return f.reply, f.err
 }
 
+func (f *fakeLLM) Preload(context.Context, []client.Message) error { return f.err }
+
 func TestCitaONome(t *testing.T) {
 	for text, want := range map[string]bool{
 		"valeu foxy, vou ver hoje!": true,

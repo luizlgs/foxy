@@ -27,6 +27,7 @@ type Bot struct {
 	guildID  snowflake.ID
 	commands map[string]commands.Command
 	music    *music.Manager
+	mentions *mentions.Handler
 	log      *slog.Logger
 }
 
@@ -76,17 +77,18 @@ func New(cfg config.Config, cmds []commands.Command, ai *agent.Assistant, log *s
 	downloader := music.Downloader{Dir: cfg.MusicDir, MaxFileSize: "100M"}
 	downloader.CleanLeftovers()
 
-	mentionHandler := mentions.New(ai,
+	b.mentions = mentions.New(ai,
 		&music.Commands{Manager: b.music, Downloader: downloader, Log: musicLog},
 		cfg.HistorySize, log)
 	client.AddEventListeners(
-		dbot.NewListenerFunc(mentionHandler.OnGuildMessageCreate),
+		dbot.NewListenerFunc(b.mentions.OnGuildMessageCreate),
 		dbot.NewListenerFunc(b.onGuildVoiceLeave),
 	)
 	return b, nil
 }
 
 func (b *Bot) Start(ctx context.Context) error {
+	go b.mentions.WarmUp(ctx)
 	if err := b.registerCommands(); err != nil {
 		return err
 	}

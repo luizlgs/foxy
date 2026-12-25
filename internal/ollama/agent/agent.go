@@ -13,6 +13,7 @@ const MaxMessageLen = 2000
 
 type Chatter interface {
 	Chat(ctx context.Context, msgs []client.Message, format any) (string, error)
+	Preload(ctx context.Context, msgs []client.Message) error
 }
 
 type Turn struct {

@@ -13,6 +13,14 @@ type fakeLLM struct {
 	got    []client.Message
 	format any
 	reply  string
+
+	preloaded  [][]client.Message
+	preloadErr error
+}
+
+func (f *fakeLLM) Preload(_ context.Context, msgs []client.Message) error {
+	f.preloaded = append(f.preloaded, msgs)
+	return f.preloadErr
 }
 
 func (f *fakeLLM) Chat(_ context.Context, msgs []client.Message, format any) (string, error) {
