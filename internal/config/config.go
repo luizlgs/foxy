@@ -48,7 +48,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	history, err := envInt("BOT_HISTORY", 40)
+	history, err := envInt("BOT_HISTORY", 50)
 	if err != nil {
 		return Config{}, err
 	}

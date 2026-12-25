@@ -177,8 +177,9 @@ func TestChannelHistoryRemoveEmBlocos(t *testing.T) {
 		{1001, 100, 1, "msg 901"},
 		{1002, 101, 2, "msg 901"},
 		{1010, 109, 2, "msg 901"},
-		{1011, 100, 2, "msg 911"},
-		{1012, 101, 2, "msg 911"},
+		{1020, 119, 2, "msg 901"},
+		{1021, 100, 2, "msg 921"},
+		{1022, 101, 2, "msg 921"},
 	} {
 		requests = 0
 		turns := b.channelHistory(client, discord.Message{ID: snowflake.ID(c.id), ChannelID: 10}, botID, quietLog)

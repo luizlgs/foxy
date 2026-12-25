@@ -51,18 +51,26 @@ func (a *Assistant) Answer(ctx context.Context, req Request) (Result, error) {
 }
 
 func (a *Assistant) buildMessages(req Request) ([]client.Message, error) {
-	prompt, err := responsePrompt(req)
+	prompt, err := render(promptTemplate, req)
 	if err != nil {
 		return nil, err
 	}
-	msgs := make([]client.Message, 0, len(req.History)+3)
+	msgs := make([]client.Message, 0, len(req.History)+4)
 	if a.skillsPrompt != "" {
 		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: a.skillsPrompt})
 	}
+	msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: prompt})
 	for _, t := range req.History {
 		msgs = append(msgs, toMessage(t))
 	}
-	return append(msgs, client.Message{Role: client.RoleSystem, Content: prompt}, toMessage(req.Question)), nil
+	if len(req.Catalog) > 0 && len(req.Links) > 0 {
+		links, err := render(linksTemplate, req)
+		if err != nil {
+			return nil, err
+		}
+		msgs = append(msgs, client.Message{Role: client.RoleSystem, Content: links})
+	}
+	return append(msgs, toMessage(req.Question)), nil
 }
 
 func toMessage(t Turn) client.Message {

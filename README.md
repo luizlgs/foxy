@@ -13,7 +13,7 @@
 **Conversa com IA**
 - Responde quando é marcado, tanto pelo usuário (`@Foxy`) quanto pelo cargo que o Discord cria para o bot.
 - Gera as respostas com um modelo rodando **na sua máquina** via [Ollama](https://ollama.com) (padrão: `gemma4:26b`). Nada sai para APIs externas.
-- Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 40) e mostra "digitando…" enquanto pensa.
+- Usa as últimas mensagens do canal como contexto (`BOT_HISTORY`, padrão 50) e mostra "digitando…" enquanto pensa.
 - Sem marcação, só olha mensagens que tenham a palavra **"foxy"** ("foxy, toca essa"). Uma requisição curta, só com o texto da mensagem, pede para a IA decidir se é para responder: falar *sobre* o Foxy não conta. As demais mensagens nem passam pela IA.
 - Personalidade e regras definidas em arquivos `.md` na pasta `skills/`, sem mexer no código ([como funciona](docs/skills.md)).
 - Se o Ollama estiver fora do ar ou demorar demais, responde com uma mensagem padrão em vez de ficar em silêncio.
@@ -45,7 +45,7 @@ internal/discordbot/catalog/   catálogo de ações que a IA pode pedir (e checa
 internal/discordbot/history/   janela do histórico do canal, que descarta as mensagens antigas em blocos
 internal/discordbot/music/     yt-dlp + ffmpeg + fila por servidor
 internal/ollama/client/        cliente HTTP da API do Ollama
-internal/ollama/agent/         monta a conversa (skills + histórico + catálogo); prompt.md tem as instruções fixas e decide.md, as de quando responder sem marcação
+internal/ollama/agent/         monta a conversa (skills + histórico + catálogo); prompt.md tem as instruções fixas, links.md a lista de links recentes e decide.md, as de quando responder sem marcação
 skills/                        skills em .md: personalidade e regras da IA
 assets/                        imagens do README
 docs/                          documentação: diagrama, bibliotecas e skills
@@ -85,7 +85,7 @@ Todas as variáveis são opcionais, exceto o token. Veja `.env.example`.
 | `OLLAMA_URL` | `http://localhost:11434` | Endereço do Ollama |
 | `OLLAMA_MODEL` | `gemma4:26b` | Modelo usado |
 | `OLLAMA_THINK` | `false` | Modo de raciocínio: respostas melhores, mas bem mais lentas |
-| `BOT_HISTORY` | `40` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga). A janela descarta as mais antigas de 10 em 10: com 40, vai até 49 e volta a 40. Assim o Ollama reaproveita o que já leu e responde mais rápido |
+| `BOT_HISTORY` | `50` | Mensagens anteriores do canal usadas como contexto (de `0` a `100`; `0` desliga). A janela descarta as mais antigas de 20 em 20: com 50, vai até 69 e volta a 50. Assim o Ollama reaproveita o que já leu e responde mais rápido |
 | `BOT_SKILLS_DIR` | `skills` | Pasta das skills |
 | `MUSIC_DIR` | pasta temporária do sistema | Onde as músicas ficam enquanto tocam |
 | `DEBUG` | (desligado) | Qualquer valor liga logs de debug |

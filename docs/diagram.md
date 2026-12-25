@@ -14,7 +14,7 @@ flowchart TD
     DEC -- "sim" --> FAST
 
     FAST -- "não" --> HIST["Discord · API REST<br/>histórico do canal + digitando…"]
-    HIST --> AG["ollama/agent<br/>monta: skills + catálogo + links recentes + histórico + mensagem"]
+    HIST --> AG["ollama/agent<br/>monta: skills + instruções e catálogo + histórico + links recentes + mensagem"]
     SK[("skills/*.md<br/>lidas ao iniciar")] -.-> AG
     AG --> CLI["ollama/client<br/>POST /api/chat com JSON Schema"]
     CLI --> OL["Ollama · gemma4<br/>na sua máquina"]
@@ -42,5 +42,7 @@ flowchart TD
 Comandos no formato exato (`@Foxy toca <link>`, `pula`, `para`, `fila`) vão direto para a música, sem passar pela IA. Assim são mais rápidos e funcionam mesmo com o Ollama fora do ar. Todo o resto vai para a IA, que recebe o catálogo de ações e uma lista dos links recentes do canal, e devolve um JSON com o texto da resposta e a ação pedida (ou `null`).
 
 Sem marcação, o bot só considera mensagens com a palavra "foxy". Nesse caso, ele faz uma requisição curta com as instruções de `decide.md` e o texto da mensagem, sem histórico, e a IA devolve `responder` como `true` ou `false`. Se for `true`, a mensagem segue o mesmo caminho de uma menção; se for `false` ou der erro, ele fica em silêncio. As outras mensagens só aparecem para a IA como histórico.
+
+A ordem do prompt é proposital: o que nunca muda fica no começo e o que sempre muda, no fim. O Ollama reaproveita o que já leu até o primeiro trecho diferente, então só precisa ler as mensagens novas, os links e a pergunta.
 
 [← Voltar para o README](../README.md)

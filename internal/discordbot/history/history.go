@@ -6,7 +6,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
-const blockSize = 10
+const blockSize = 20
 
 type Window struct {
 	size, step int

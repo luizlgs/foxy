@@ -39,7 +39,7 @@ var musicCatalog = []catalogEntry{
 	{
 		action: agent.Action{
 			Name:        "mostrar_fila",
-			Description: "Mostrar a música atual e as próximas da fila (ex.: \"o que tá tocando?\", \"qual a fila?\").",
+			Description: "Mostrar a música atual e as próximas da fila. Use sempre que perguntarem o que está tocando ou o que vem depois: as mensagens não dizem o que está tocando agora (ex.: \"o que tá tocando?\", \"qual a fila?\").",
 		},
 		music: music.ActionQueue,
 	},

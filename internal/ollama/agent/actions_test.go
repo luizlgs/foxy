@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"foxy/internal/ollama/client"
 )
 
 var testCatalog = []Action{
@@ -44,8 +46,36 @@ func TestAnswerListaLinksRecentes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "1. https://youtu.be/b (de joao)\n2. https://youtu.be/a (de maria)"; !strings.Contains(f.got[0].Content, want) {
-		t.Errorf("prompt sem a lista de links:\n%s", f.got[0].Content)
+	if want := "1. https://youtu.be/b (de joao)\n2. https://youtu.be/a (de maria)"; !strings.Contains(f.got[1].Content, want) {
+		t.Errorf("prompt sem a lista de links:\n%s", f.got[1].Content)
+	}
+}
+
+func TestSoOFimDoPromptMuda(t *testing.T) {
+	history := []Turn{
+		{Author: "joao", Content: "https://youtu.be/a"},
+		{FromBot: true, Content: "boa"},
+	}
+	send := func(req Request) []client.Message {
+		f := &fakeLLM{reply: `{"resposta":"oi","acao":null,"parametros":null}`}
+		if _, err := New(f, "persona").Answer(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		return f.got
+	}
+	before := send(Request{History: history, Question: Turn{Content: "oi"}, Catalog: testCatalog,
+		Links: []Link{{URL: "https://youtu.be/a", Author: "joao"}}})
+	after := send(Request{History: append(history, Turn{Author: "ana", Content: "https://youtu.be/b"}), Question: Turn{Content: "e aí"}, Catalog: testCatalog,
+		Links: []Link{{URL: "https://youtu.be/b", Author: "ana"}, {URL: "https://youtu.be/a", Author: "joao"}}})
+
+	if len(before) != 6 || len(after) != 7 {
+		t.Fatalf("mensagens: %d e %d, esperava 6 e 7", len(before), len(after))
+	}
+	if !slices.Equal(before[:4], after[:4]) {
+		t.Errorf("skills, instruções e histórico antigo deveriam ficar iguais:\n%+v\n%+v", before[:4], after[:4])
+	}
+	if !strings.HasPrefix(after[5].Content, "# Links recentes") || after[6].Content != "e aí" {
+		t.Errorf("os links e a pergunta deveriam ficar no fim: %+v", after[5:])
 	}
 }
 

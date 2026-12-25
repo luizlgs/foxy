@@ -10,14 +10,24 @@ import (
 //go:embed prompt.md
 var promptText string
 
-var promptTemplate = template.Must(template.New("prompt.md").Funcs(template.FuncMap{
-	"inc": func(i int) int { return i + 1 },
-}).Parse(promptText))
+//go:embed links.md
+var linksText string
 
-func responsePrompt(req Request) (string, error) {
+var (
+	promptTemplate = parseTemplate("prompt.md", promptText)
+	linksTemplate  = parseTemplate("links.md", linksText)
+)
+
+func parseTemplate(name, text string) *template.Template {
+	return template.Must(template.New(name).Funcs(template.FuncMap{
+		"inc": func(i int) int { return i + 1 },
+	}).Parse(text))
+}
+
+func render(t *template.Template, req Request) (string, error) {
 	var sb strings.Builder
-	if err := promptTemplate.Execute(&sb, req); err != nil {
-		return "", fmt.Errorf("montando o prompt: %w", err)
+	if err := t.Execute(&sb, req); err != nil {
+		return "", fmt.Errorf("montando %s: %w", t.Name(), err)
 	}
 	return strings.TrimSpace(sb.String()), nil
 }

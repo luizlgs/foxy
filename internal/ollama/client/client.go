@@ -68,7 +68,7 @@ func (c *Client) Chat(ctx context.Context, msgs []Message, format any) (string, 
 		Think:     c.think,
 		Format:    format,
 		Options:   &chatOptions{NumPredict: maxTokens},
-		KeepAlive: "30m",
+		KeepAlive: "-1m",
 	})
 	if err != nil {
 		return "", err

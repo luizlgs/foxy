@@ -16,56 +16,56 @@ func lastIDs(newest, limit int) []snowflake.ID {
 	return ids
 }
 
-func TestRemoveDeDezEmDez(t *testing.T) {
-	w := New(40)
+func TestRemoveDeVinteEmVinte(t *testing.T) {
+	w := New(50)
 	for newest := 500; newest < 600; newest++ {
 		ids := lastIDs(newest, w.Limit())
 		from := w.Cut(channel, ids)
-		grown := (newest - 500) % 10
-		if got := len(ids) - from; got != 40+grown {
-			t.Fatalf("mensagem %d: janela com %d, esperava %d", newest, got, 40+grown)
+		grown := (newest - 500) % 20
+		if got := len(ids) - from; got != 50+grown {
+			t.Fatalf("mensagem %d: janela com %d, esperava %d", newest, got, 50+grown)
 		}
-		if want := snowflake.ID(newest - grown - 39); ids[from] != want {
+		if want := snowflake.ID(newest - grown - 49); ids[from] != want {
 			t.Fatalf("mensagem %d: começa em %d, esperava %d", newest, ids[from], want)
 		}
 	}
 }
 
 func TestCanalNovoCresceAteOLimite(t *testing.T) {
-	w := New(40)
-	for newest := 1; newest < 50; newest++ {
+	w := New(50)
+	for newest := 1; newest < 70; newest++ {
 		ids := lastIDs(newest, w.Limit())
 		if from := w.Cut(channel, ids); from != 0 {
 			t.Fatalf("com %d mensagens não deveria cortar, cortou %d", newest, from)
 		}
 	}
-	if ids := lastIDs(50, w.Limit()); len(ids)-w.Cut(channel, ids) != 40 {
-		t.Error("com 50 deveria voltar a 40")
+	if ids := lastIDs(70, w.Limit()); len(ids)-w.Cut(channel, ids) != 50 {
+		t.Error("com 70 deveria voltar a 50")
 	}
 }
 
 func TestMuitasMensagensDeUmaVez(t *testing.T) {
-	w := New(40)
+	w := New(50)
 	w.Cut(channel, lastIDs(200, w.Limit()))
-	if ids := lastIDs(900, w.Limit()); len(ids)-w.Cut(channel, ids) != 40 {
-		t.Error("depois de um salto deveria recomeçar com 40")
+	if ids := lastIDs(900, w.Limit()); len(ids)-w.Cut(channel, ids) != 50 {
+		t.Error("depois de um salto deveria recomeçar com 50")
 	}
 }
 
 func TestMensagemApagadaECanaisSeparados(t *testing.T) {
-	w := New(40)
+	w := New(50)
 	w.Cut(channel, lastIDs(200, w.Limit()))
 	ids := lastIDs(205, w.Limit())
 	var semInicio []snowflake.ID
 	for _, id := range ids {
-		if id != 161 {
+		if id != 151 {
 			semInicio = append(semInicio, id)
 		}
 	}
-	if from := w.Cut(channel, semInicio); semInicio[from] != 162 {
-		t.Errorf("começo apagado: começa em %d, esperava 162", semInicio[from])
+	if from := w.Cut(channel, semInicio); semInicio[from] != 152 {
+		t.Errorf("começo apagado: começa em %d, esperava 152", semInicio[from])
 	}
-	if ids := lastIDs(150, w.Limit()); len(ids)-w.Cut(8, ids) != 40 {
+	if ids := lastIDs(150, w.Limit()); len(ids)-w.Cut(8, ids) != 50 {
 		t.Error("cada canal tem a sua janela")
 	}
 	if from := w.Cut(9, nil); from != 0 {
