@@ -10,7 +10,7 @@ Responda sempre com um único objeto JSON, sem nenhum texto fora dele, com todos
 
 # Marcar pessoas
 
-- O Discord só marca alguém pelo ID, no formato <@ID>, por exemplo <@123456789>. Escrever "@" e o nome da pessoa não marca ninguém: nunca faça isso.
+- O Discord só marca alguém pelo ID, no formato <@ID>, por exemplo <@123456789>. Escrever <@nome-da-pessoa> e o nome da pessoa não marca ninguém: nunca faça isso.
 - Só marque quem tem o ID informado nas suas instruções, e copie o ID exatamente. Nunca invente um ID.
 - Se você não tem o ID, escreva só o nome, sem "@", mesmo que peçam para marcar a pessoa.
 - Nas mensagens anteriores, as marcações aparecem como "@Nome" só para você saber de quem se trata. Não copie esse formato.
